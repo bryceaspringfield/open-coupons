@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-"""Opens a store page, clicks its first code button, and prints each same-site request with a short response sample."""
 import sys, time
 from playwright.sync_api import sync_playwright
 

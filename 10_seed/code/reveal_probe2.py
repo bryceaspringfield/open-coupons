@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-"""Clicks the first code button on each site and prints its script requests, new pages, and the text near the code."""
 import re, time
 from playwright.sync_api import sync_playwright
 PAGES = {

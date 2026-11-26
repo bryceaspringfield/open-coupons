@@ -1,5 +1,3 @@
-// Coupon-field selectors by store and by checkout platform, and a generic search used when neither matches.
-// Each config may name: input, apply, reveal (a link showing a hidden field), success, failure, total, remove.
 (() => {
   const STORES = {
     "applebees.com": {
@@ -99,7 +97,6 @@
     return els.find((el) => visible(el) && el.children.length <= 2 && REVEAL_RX.test((el.textContent || "").trim().slice(0, 60))) || null;
   }
 
-  // Parses "$1,234.56", "1.234,56 €", or "1 234,56" into a number; null when no amount is present.
   function parseAmount(text) {
     const m = String(text || "").replace(/ /g, " ").match(/-?\d[\d.,\s]*/);
     if (!m) return null;
@@ -111,14 +108,12 @@
     return Number.isFinite(v) ? v : null;
   }
 
-  // Finds the order total by its label ("Total", "Order total", "Estimated total") when no selector names it.
   function findTotalGeneric() {
     const cands = [];
     for (const el of document.querySelectorAll("td, th, dt, span, div, p, strong, b, label")) {
       if (el.children.length > 2 || !visible(el)) continue;
       const t = (el.textContent || "").trim();
       if (t.length > 40 || !TOTAL_LABEL_RX.test(t)) continue;
-      // The amount sits in the label's row: a later sibling, or the parent's text.
       let row = el.parentElement;
       for (let d = 0; d < 3 && row; d++, row = row.parentElement) {
         const amt = [...row.querySelectorAll("*")].filter((x) => x !== el && x.children.length === 0 && /\d/.test(x.textContent) &&
@@ -126,27 +121,24 @@
         if (amt.length) { cands.push(amt[amt.length - 1]); break; }
       }
     }
-    // The last labeled total on the page is the amount charged.
     return cands.length ? cands[cands.length - 1] : null;
   }
 
   function q(sel) {
     if (!sel) return null;
     let els;
-    try { els = document.querySelectorAll(sel); } catch (_) { return null; }  // a selector from the database may be invalid CSS
+    try { els = document.querySelectorAll(sel); } catch (_) { return null; }
     for (const el of els) if (visible(el)) return el;
     return null;
   }
 
-  // Returns {source, config, input, apply, total} for the current page, or null when no coupon field is present.
-  // extra: selectors the database holds for this store, used where this file names none.
   function locate(store, extra) {
     let source = null, cfg = {};
     if (STORES[store]) { source = "store:" + store; cfg = STORES[store]; }
     else if (extra && extra.input) { source = "database:" + store; cfg = extra; }
     else {
       for (const [name, p] of Object.entries(PLATFORMS)) {
-        try { if (p.detect()) { source = "platform:" + name; cfg = p; break; } } catch (_) { /* a detector failing means no match */ }
+        try { if (p.detect()) { source = "platform:" + name; cfg = p; break; } } catch (_) {  }
       }
     }
     const input = q(cfg.input) || findInputGeneric();

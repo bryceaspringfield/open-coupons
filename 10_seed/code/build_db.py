@@ -1,10 +1,4 @@
 #!/usr/bin/env python3
-"""Merges 10_seed/output/seed_<source>.sqlite (and 10_seed/output/shared_codes.tsv, the codes users chose to share) into one code database.
-
-Writes data/index.json and data/shards/<n>.json under 20_extension/code/extension/ (bundled with the extension) and 99_overall/writeup/site/ (read by the search page and the daily refresh), and
-prints one line of counts per source. A store page known only by its slug ("slug:nike") takes the one store key from another
-source whose first label is that slug (nike -> nike.com), else <slug>.com; a slug matching several keys is dropped. Codes past their expiry date are dropped.
-"""
 import collections
 import datetime
 import glob
@@ -32,7 +26,6 @@ JQUERY_ONLY = re.compile(r":(contains|eq|gt|lt|first|last|even|odd|hidden|checkb
 
 
 def css_only(sel):
-    """Keeps the parts of a jQuery selector list which are plain CSS; strips :visible, which the extension checks itself."""
     parts, depth, cur = [], 0, ""
     for ch in sel:
         depth += ch == "("
@@ -48,7 +41,6 @@ def css_only(sel):
 
 
 def selectors():
-    """Store -> {input, apply, total}, from the selectors Honey publishes on its store pages."""
     out = collections.defaultdict(dict)
     path = os.path.join(ROOT, "10_seed", "output", "seed_honey.sqlite")
     if os.path.exists(path):
@@ -59,11 +51,10 @@ def selectors():
     return {k: v for k, v in out.items() if "input" in v}
 
 
-N_SHARDS = 64  # 2026-11-09: 75 MB over 64 files is about 1.2 MB a file, which a browser parses in about 10 ms
+N_SHARDS = 64
 
 
 def shard_of(domain):
-    """FNV-1a (32 bits) of the domain's UTF-8 bytes, modulo N_SHARDS; background.js and the search page compute the same."""
     h = 0x811C9DC5
     for b in domain.encode("utf-8"):
         h = ((h ^ b) * 0x01000193) & 0xFFFFFFFF
@@ -95,14 +86,13 @@ def main():
     for k in keys:
         by_label[k.split(".")[0]].add(k)
 
-    stores = collections.defaultdict(dict)  # store -> CODE (upper) -> record
+    stores = collections.defaultdict(dict)
     for src, key, code, desc, seen in rows:
         if key.startswith("slug:"):
             cands = by_label.get(key[5:].replace("-", ""), set()) | by_label.get(key[5:], set())
             if len(cands) == 1:
                 key = next(iter(cands))
             elif not cands:
-                # No other source names the store: take <slug>.com, since a wrong guess only means its codes fail at checkout.
                 key = key[5:].replace("-", "") + ".com"
                 stats[src, "slug guessed .com"] += 1
             else:
@@ -118,14 +108,13 @@ def main():
     domains = {}
     for key in sorted(stores):
         recs = list(stores[key].values())
-        recs.sort(key=lambda r: (len(r["s"]), r["seen"] or ""), reverse=True)  # codes listed by more sources first, then the newest
+        recs.sort(key=lambda r: (len(r["s"]), r["seen"] or ""), reverse=True)
         domains[key] = [{k: v for k, v in r.items() if v} for r in recs]
     n_codes = sum(len(v) for v in domains.values())
     sel = selectors()
     db = {"generated": today, "stores": len(domains), "codes": n_codes,
           "sources": {s: SOURCE_URLS.get(s, s) for s in sorted({r[0] for r in rows})}, "domains": domains,
           "selectors": {k: v for k, v in sel.items() if k in domains}}
-    # The database is cut into N_SHARDS files by a hash of the store's domain, so the extension parses one small file a lookup.
     meta = {k: v for k, v in db.items() if k not in ("domains", "selectors")}
     meta["shards"] = N_SHARDS
     parts = [{"domains": {}, "selectors": {}} for _ in range(N_SHARDS)]
@@ -139,7 +128,7 @@ def main():
         os.makedirs(os.path.join(d, "shards"), exist_ok=True)
         for name, obj in [("index.json", meta)] + [(f"shards/{i}.json", part) for i, part in enumerate(parts)]:
             p = os.path.join(d, name)
-            tmp = f"{p}.{os.getpid()}.tmp"  # one name per process, since harvest shards ending together run build_db at once
+            tmp = f"{p}.{os.getpid()}.tmp"
             with open(tmp, "w") as f:
                 json.dump(obj, f, separators=(",", ":"), ensure_ascii=False)
             if os.path.getsize(tmp) > 0:

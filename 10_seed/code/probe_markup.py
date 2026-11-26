@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-"""For each stored store page: embedded JSON blobs (script ids, state globals) and contexts of code-like keys."""
 import re, sqlite3, sys
 con = sqlite3.connect(sys.argv[1])
 for url, st, body in con.execute("select url, status, body from pages where status=200 and url not like '%robots%' and url not like '%terms%' order by url"):

@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-"""Draws the toolbar icon (a white percent sign on a green rounded square) at 16, 32, 48, and 128 px, with no image library."""
 import struct, sys, zlib
 
 GREEN, WHITE = (31, 111, 67), (255, 255, 255)
@@ -7,7 +6,7 @@ GREEN, WHITE = (31, 111, 67), (255, 255, 255)
 
 def pixel(x, y, n):
     u, v = (x + 0.5) / n, (y + 0.5) / n
-    r = 0.2  # corner radius as a share of the side
+    r = 0.2
     cx, cy = min(max(u, r), 1 - r), min(max(v, r), 1 - r)
     if (u - cx) ** 2 + (v - cy) ** 2 > r * r:
         return (0, 0, 0, 0)

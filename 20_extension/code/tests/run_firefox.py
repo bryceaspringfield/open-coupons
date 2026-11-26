@@ -1,9 +1,4 @@
 #!/usr/bin/env python3
-"""End-to-end test of the extension in Firefox (Playwright's build), installed as a temporary add-on through Firefox's
-remote debugging protocol. Runs the three mock checkouts (started through the .test autorun) and the share prompt.
-
-Usage: run_firefox.py EXTENSION_DIR SCRATCH_DIR
-"""
 import json
 import pathlib
 import re
@@ -20,7 +15,6 @@ RDP_PORT = 6123
 
 
 def rdp_install(path):
-    """Installs a temporary add-on: getRoot, then installTemporaryAddon on the addons actor (length-prefixed JSON packets)."""
     s = socket.create_connection(("127.0.0.1", RDP_PORT), timeout=20)
     buf = b""
 
@@ -38,7 +32,7 @@ def rdp_install(path):
         d = json.dumps(obj).encode()
         s.sendall(str(len(d)).encode() + b":" + d)
 
-    recv()  # the server's greeting
+    recv()
     send({"to": "root", "type": "getRoot"})
     root = recv()
     while "addonsActor" not in root:
@@ -54,8 +48,6 @@ def main(ext_src, scratch):
     shutil.rmtree(scratch, ignore_errors=True)
     ext = scratch / "ext"
     shutil.copytree(ext_src, ext)
-    # The test database: every shard file holds the three test stores, so the lookup finds them whichever shard a store hashes to.
-    # No refresh during a test: the published database must not replace the test stores.
     bg = ext / "background.js"
     bg.write_text(re.sub(r'const DB_URL = "[^"]*";', 'const DB_URL = "";', bg.read_text()))
     shutil.rmtree(ext / "data", ignore_errors=True)

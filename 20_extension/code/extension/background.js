@@ -1,20 +1,14 @@
-// Background script: looks up the code database and the preferences, and sends a shared code only after the user agreed to share it.
 const api = globalThis.browser ?? globalThis.chrome;
 
-// The published database, the same files for every user: index.json (the date and the counts) and N shard files, each holding the
-// stores whose domain hashes to it. A refresh downloads every shard, so no request names the site being visited; a lookup reads
-// one shard (about 1 MB) from the browser's storage, or from the bundled copy before the first refresh.
 const DB_URL = "https://bryceaspringfield.github.io/open-coupons/data/";
-// Where an agreed share goes (a POST of {store, code}). Empty until a receiving endpoint is approved; shares wait in a local queue.
 const SHARE_ENDPOINT = "";
 const REFRESH_MS = 24 * 3600 * 1000;
 const DEFAULT_PREFS = { autoOffer: true, shareAsk: true };
 
-let meta = null;      // {generated, stores, codes, shards, fetched}
+let meta = null;
 let refreshing = false;
 const bundled = (name) => fetch(api.runtime.getURL("data/" + name)).then((r) => r.json());
 
-// FNV-1a (32 bits) of the domain's UTF-8 bytes, modulo the shard count; build_db.py computes the same.
 function shardOf(domain, n) {
   let h = 0x811c9dc5;
   for (const b of new TextEncoder().encode(domain)) h = Math.imul(h ^ b, 0x01000193) >>> 0;
@@ -25,7 +19,7 @@ async function loadMeta() {
   if (!meta) {
     const got = await api.storage.local.get(["meta"]);
     meta = got.meta || { ...(await bundled("index.json")), fetched: 0 };
-    api.storage.local.remove("db");  // the single-file database of versions before 0.3.0
+    api.storage.local.remove("db");
   }
   if (DB_URL && !refreshing && Date.now() - (meta.fetched || 0) > REFRESH_MS) refreshDb();
   return meta;
@@ -34,7 +28,6 @@ async function loadMeta() {
 async function lookup(store) {
   const m = await loadMeta();
   const key = "shard" + shardOf(store, m.shards);
-  // A stored shard belongs to the refreshed database only when its shard count matches the index in use.
   const got = m.fetched ? await api.storage.local.get([key]) : {};
   const part = got[key] || await bundled(`shards/${shardOf(store, m.shards)}.json`);
   return { codes: part.domains[store] || [], selectors: (part.selectors || {})[store] || null, generated: m.generated };
@@ -48,7 +41,6 @@ async function refreshDb() {
     if (!fresh.shards) return;
     if (fresh.generated !== meta.generated || !meta.fetched) {
       const todo = [...Array(fresh.shards).keys()];
-      // Four downloads at once; each shard is stored as it arrives, so memory holds a few shards at a time.
       await Promise.all([0, 1, 2, 3].map(async () => {
         for (let i = todo.pop(); i !== undefined; i = todo.pop()) {
           const part = await get(`shards/${i}.json`);
@@ -59,7 +51,7 @@ async function refreshDb() {
     }
     meta = { ...fresh, fetched: Date.now() };
     await api.storage.local.set({ meta });
-  } catch (_) { /* offline or a partial download: keep the copy in use and try again at the next lookup */ }
+  } catch (_) {  }
   finally { refreshing = false; }
 }
 
@@ -103,5 +95,5 @@ api.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
       default: return null;
     }
   })().then(sendResponse);
-  return true;  // the response is sent asynchronously
+  return true;
 });

@@ -40,8 +40,6 @@ async function main() {
     `Database of ${st.generated || "unknown date"}: ${st.stores} stores.` + (st.queued ? ` ${st.queued} shared code(s) waiting to send.` : "");
 }
 
-// Price errors (merged from the price-error-finder project, 2026-11-09): the public list the cluster builds each hour, with each
-// deal's check on the store's own page. The request is the same file whatever page is open, so it tells the site nothing about the tab.
 const ERRORS_URL = "https://bryceaspringfield.github.io/price-error-finder/items.json";
 const ALL_URL = "https://bryceaspringfield.github.io/price-error-finder/";
 

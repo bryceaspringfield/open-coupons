@@ -1,5 +1,3 @@
-// Content script: finds a coupon field, offers to try the known codes, keeps the code giving the lowest total, and
-// offers to share a code the user typed which worked and is missing from the database. It sends nothing on its own.
 (() => {
   if (window.__openCouponsLoaded) return;
   window.__openCouponsLoaded = true;
@@ -13,17 +11,14 @@
   const CHECKOUT_URL_RX = /cart|checkout|basket|\bbag\b|order|payment|billing|purchase|subscribe|plans?\b|pricing/i;
   const ERROR_RX = /invalid|not valid|isn.t valid|expired|not applicable|doesn.t exist|does not exist|cannot be applied|can.t be applied|not eligible|unable to apply|minimum|not recognized|ungültig|no válido|non valide/i;
 
-  let known = [];          // [{c: code, d: description, s: [sources]}]
-  let storeSel = null;     // {input, apply, total} from the database, when it has selectors for this store
+  let known = [];
+  let storeSel = null;
   let running = false;
   let ui = null;
 
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const send = (msg) => api.runtime.sendMessage(msg).catch(() => null);
 
-  // ---------- page interaction ----------
-
-  // Sets a field's value through the native setter, since React and Vue track the value there and ignore a plain assignment.
   function setValue(input, value) {
     input.focus();
     const proto = Object.getPrototypeOf(input);
@@ -45,7 +40,6 @@
     if (loc.input.form && typeof loc.input.form.requestSubmit === "function") loc.input.form.requestSubmit();
   }
 
-  // Resolves once the page stops changing: SETTLE_QUIET_MS without a DOM mutation, after at least SETTLE_MIN_MS, within SETTLE_MAX_MS.
   function settle() {
     return new Promise((resolve) => {
       const start = Date.now();
@@ -70,7 +64,6 @@
     const cfg = loc.cfg || {};
     if (cfg.success && P.q(cfg.success)) return "success";
     if (cfg.failure && P.q(cfg.failure)) return "failure";
-    // An error message in the coupon field's container counts as a refusal.
     let box = loc.input;
     for (let d = 0; d < 3 && box && box.parentElement; d++) box = box.parentElement;
     if (box && ERROR_RX.test(box.innerText || "")) return "failure";
@@ -92,7 +85,6 @@
     if (btn) { btn.click(); await settle(); }
   }
 
-  // Tries one code and returns {code, total, signal}.
   async function tryCode(code) {
     let loc = await locateWithReveal();
     if (!loc) return { code, total: null, signal: "no-field" };
@@ -104,8 +96,6 @@
     loc = (await locateWithReveal()) || loc;
     return { code, total: readTotal(loc), signal: signal(loc) };
   }
-
-  // ---------- the trial run, resumable across a page reload ----------
 
   function saveRun(run) { sessionStorage.setItem(RUN_KEY, JSON.stringify(run)); }
   function loadRun() {
@@ -119,7 +109,6 @@
     let best = null;
     for (const r of run.results) {
       if (r.signal === "no-field") continue;
-      // A lowered total outranks text read near the field, since error-like text (e.g., a minimum order note) may sit there all along.
       const lowered = r.total != null && run.base != null && r.total < run.base - 0.004;
       if (!lowered && r.signal !== "success") continue;
       if (!best || (r.total ?? Infinity) < (best.total ?? Infinity)) best = r;
@@ -139,7 +128,6 @@
     }
     const best = pickBest(run);
     if (best) {
-      // Marked first, since a checkout which reloads on submit restarts this script mid-apply.
       run.finalizing = best.code; run.updated = Date.now(); saveRun(run);
       const res = await tryCode(best.code);
       if (res.total != null) best.total = res.total;
@@ -171,15 +159,12 @@
       return;
     }
     if (run.pending) {
-      // The page reloaded while a code was being tried: record the result now visible.
       const loc = await locateWithReveal();
       run.results.push({ code: run.pending, total: loc ? readTotal(loc) : null, signal: loc ? signal(loc) : null });
       run.pending = null;
     }
     await runTrials(run);
   }
-
-  // ---------- noticing a code the user typed ----------
 
   function watchManualEntry() {
     let armed = null;
@@ -214,8 +199,6 @@
     if (prefs.shareAsk === false) return;
     showSharePrompt(code);
   }
-
-  // ---------- the panel (a shadow root, unstyled by the page) ----------
 
   function panel() {
     if (ui) return ui;
@@ -276,8 +259,6 @@
        ["No", close], ["Never ask", async () => { await send({ action: "setPrefs", prefs: { shareAsk: false } }); close(); }]], "share:" + code);
   }
 
-  // ---------- start ----------
-
   async function init() {
     const res = await send({ action: "codes", store });
     known = (res && res.codes) || [];
@@ -288,9 +269,7 @@
     if (!known.length || sessionStorage.getItem("__open_coupons_dismissed")) return;
     const prefs = (await send({ action: "prefs" })) || {};
     if (prefs.autoOffer === false) return;
-    // Test pages on the reserved .test domain start a run from the URL, since a test browser cannot press the panel's buttons.
     const autorun = /\.test$/.test(location.hostname) && location.hash === "#oc-autorun";
-    // Look for the field now and twice more as single-page checkouts render.
     for (const wait of [0, 2000, 5000]) {
       await sleep(wait);
       const loc = P.locate(store, storeSel);

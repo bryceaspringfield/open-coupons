@@ -1,11 +1,4 @@
 #!/usr/bin/env python3
-"""Tests each blocked coupon site through every egress the broker lists, with three clients, and prints one table row a cell.
-
-Usage: egress_grid.py OUT.tsv
-Egresses: the node's own address ("direct") and each line of ~/.cache/wb_broker/egresses.d/* (name, proxy URL, exit IP, kind).
-Clients: curl_cffi with no impersonation, with Safari's TLS fingerprint, and with Chrome's. Each egress runs in its own
-thread; within an egress, requests go 2 s apart. A cell passes when the page answers 200 with no challenge page.
-"""
 import concurrent.futures as cf
 import glob
 import os
@@ -62,7 +55,7 @@ def main(out):
     eg = egresses()
     with open(out, "w") as f:
         f.write("site\tegress\tkind\tip\tclient\tstatus\tbytes\tchallenge\tverdict\tseconds\n")
-        with cf.ThreadPoolExecutor(len(eg)) as ex:  # one thread an egress; each egress stays serial at GAP
+        with cf.ThreadPoolExecutor(len(eg)) as ex:
             for rows in ex.map(one, eg):
                 for r in rows:
                     f.write("\t".join(map(str, r)) + "\n")

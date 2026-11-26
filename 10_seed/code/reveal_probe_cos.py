@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-"""Clicks Capital One Shopping's first code button (forced past overlays) and prints its requests and any revealed code."""
 import time
 from playwright.sync_api import sync_playwright
 with sync_playwright() as p:

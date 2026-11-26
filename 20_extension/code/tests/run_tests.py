@@ -1,9 +1,4 @@
 #!/usr/bin/env python3
-"""End-to-end test of the extension in headless Chromium against the mock checkout pages; prints one line a test and a summary.
-
-Usage: run_tests.py EXTENSION_DIR SCRATCH_DIR
-The mock pages are served on 127.0.0.1, reached as woo.test, generic.test, and reload.test through a host-resolver rule.
-"""
 import functools
 import http.server
 import json
@@ -52,7 +47,7 @@ def wait_state(page, prefix, timeout=90):
         try:
             s = state(page)
         except Exception:
-            s = ""  # the page is mid-navigation
+            s = ""
         if s.startswith(prefix):
             return s
         time.sleep(0.25)
@@ -71,8 +66,6 @@ def main(ext_src, scratch):
     ext = scratch / "ext"
     shutil.rmtree(scratch, ignore_errors=True)
     shutil.copytree(ext_src, ext)
-    # The test database: every shard file holds the three test stores, so the lookup finds them whichever shard a store hashes to.
-    # No refresh during a test: the published database must not replace the test stores.
     bg = ext / "background.js"
     bg.write_text(re.sub(r'const DB_URL = "[^"]*";', 'const DB_URL = "";', bg.read_text()))
     shutil.rmtree(ext / "data", ignore_errors=True)
@@ -87,7 +80,6 @@ def main(ext_src, scratch):
             args=[f"--disable-extensions-except={ext}", f"--load-extension={ext}",
                   f"--host-resolver-rules=MAP *.test 127.0.0.1", "--no-sandbox"])
         sw = ctx.service_workers[0] if ctx.service_workers else ctx.wait_for_event("serviceworker", timeout=30000)
-        # The builder (Python) and the extension (JavaScript) must send a store to the same shard file.
         names = ["amazon.com", "woo.test", "münchen.de", "a-b.co.uk", "例え.jp"]
         want = []
         for d in names:
@@ -101,7 +93,6 @@ def main(ext_src, scratch):
         errors = []
         page.on("pageerror", lambda e: errors.append(str(e)))
 
-        # Unit checks of the two helpers, loaded into a blank page.
         page.goto(f"http://woo.test:{PORT}/shared.js")
         for f in ["lib/domains.js", "lib/platforms.js"]:
             page.add_script_tag(path=str(ext / f))
@@ -127,7 +118,6 @@ def main(ext_src, scratch):
                   f"state={s} applied={applied} seconds={time.time() - t0:.1f}")
             check(f"{name}: total shown", want_total in total_text, want_total)
 
-        # A code the user types which works and is missing from the database: the share prompt appears.
         page.goto(f"http://woo.test:{PORT}/woo.html")
         wait_state(page, "offer", 20)
         page.fill("input[name=coupon_code]", "SECRET15")

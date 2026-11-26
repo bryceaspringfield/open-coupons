@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-"""Prints, for each stored page: status, size, scraping-related sentences of terms pages, and code-like markup of store pages."""
 import re, sqlite3, sys
 con = sqlite3.connect(sys.argv[1])
 TERMS = re.compile(r"[^.]{0,250}\b(scrap\w*|crawl\w*|robots?\b|spider\w*|automated (means|systems?|tools?|devices?|process\w*)|data mining|harvest\w*|systematic\w*)\b[^.]{0,250}\.", re.I)

@@ -1,6 +1,4 @@
 #!/usr/bin/env python3
-"""Headed Chromium (run under xvfb-run) with the bypass skill's stealth patches registered before any page script.
-For each site: waits out the bot check, clicks the first code button, and prints the requests, pages, and code-like text."""
 import os, re, sqlite3, time
 from playwright.sync_api import sync_playwright
 

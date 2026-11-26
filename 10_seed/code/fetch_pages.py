@@ -1,10 +1,4 @@
 #!/usr/bin/env python3
-"""Fetch a list of URLs into one SQLite file (table pages: url, status, fetched, body), politely.
-
-Usage: fetch_pages.py URLS.txt OUT.sqlite [--gap SECONDS]
-Hosts run in parallel; each host gets one request at a time, GAP seconds apart (or its robots.txt crawl delay, if longer).
-robots.txt is read for its crawl delay only. A URL already stored with status 200 is skipped. A host answering 403 or 429 twice is dropped for the run.
-"""
 import argparse
 import concurrent.futures as cf
 import sqlite3
@@ -20,7 +14,7 @@ UA = "Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0"
 lock = threading.Lock()
 
 
-IMPERSONATE = None  # set by --impersonate: curl_cffi with that browser's TLS fingerprint, since some sites refuse urllib's
+IMPERSONATE = None
 
 
 def get(url, timeout=40):
@@ -87,7 +81,7 @@ def main():
         u = line.strip()
         if u and not u.startswith("#") and u not in have:
             by_host[urllib.parse.urlsplit(u).netloc].append(u)
-    with cf.ThreadPoolExecutor(max(1, len(by_host))) as ex:  # one thread a host; each host stays serial at its gap
+    with cf.ThreadPoolExecutor(max(1, len(by_host))) as ex:
         for host, done, ref in ex.map(lambda kv: host_worker(kv[0], kv[1], a.out, a.gap), by_host.items()):
             print(f"{host}\tfetched={done}\trefusals={ref}", flush=True)
 
