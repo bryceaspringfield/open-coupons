@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
 import functools, http.server, json, pathlib, random, re, shutil, sys, threading, time
+import sys
+sys.path.insert(0, '/home/baspring/.claude/skills/efficiency')
+import chrome_tuned
 from playwright.sync_api import sync_playwright
 
 PORT = 8766
@@ -31,8 +34,7 @@ def main(ext_src, scratch):
         stores += list(json.load(open(data / "shards" / f"{i}.json"))["domains"])
     random.seed(1); sample = random.sample(stores, 600)
     with sync_playwright() as p:
-        ctx = p.chromium.launch_persistent_context(str(scratch / "profile"), headless=True, channel="chromium",
-              args=[f"--disable-extensions-except={ext}", f"--load-extension={ext}", "--no-sandbox"])
+        ctx = chrome_tuned.persistent(p, str(scratch / "profile"), headless=True, args=[f"--disable-extensions-except={ext}", f"--load-extension={ext}", "--no-sandbox"])
         sw = ctx.service_workers[0] if ctx.service_workers else ctx.wait_for_event("serviceworker", timeout=30000)
         import subprocess
         def rss():

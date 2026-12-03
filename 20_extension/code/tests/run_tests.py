@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
 import functools
+import sys
+sys.path.insert(0, '/home/baspring/.claude/skills/efficiency')
+import chrome_tuned
 import http.server
 import json
 import pathlib
@@ -75,9 +78,7 @@ def main(ext_src, scratch):
         (ext / "data" / "shards" / f"{i}.json").write_text(json.dumps(TEST_DB))
     serve()
     with sync_playwright() as p:
-        ctx = p.chromium.launch_persistent_context(
-            str(scratch / "profile"), headless=True, channel="chromium",
-            args=[f"--disable-extensions-except={ext}", f"--load-extension={ext}",
+        ctx = chrome_tuned.persistent(p, str(scratch / "profile"), headless=True, args=[f"--disable-extensions-except={ext}", f"--load-extension={ext}",
                   f"--host-resolver-rules=MAP *.test 127.0.0.1", "--no-sandbox"])
         sw = ctx.service_workers[0] if ctx.service_workers else ctx.wait_for_event("serviceworker", timeout=30000)
         names = ["amazon.com", "woo.test", "münchen.de", "a-b.co.uk", "例え.jp"]

@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
 import os, re, sqlite3, time
+import sys
+sys.path.insert(0, '/home/baspring/.claude/skills/efficiency')
+import chrome_tuned
 from playwright.sync_api import sync_playwright
 
 src = open(os.path.expanduser("~/.claude/skills/efficiency/bypass/scripts/stealth-inject.mjs")).read()
@@ -12,8 +15,7 @@ BLOCK = re.compile(r"just a moment|un momento|access restricted|attention requir
 out = sqlite3.connect("10_seed/output/sample2_pages.sqlite")
 print("stealth patches:", PATCHES.count("try {"))
 with sync_playwright() as p:
-    ctx = p.chromium.launch_persistent_context(f"/tmp/coupons_probe_{os.getpid()}", headless=False, channel="chromium",
-        viewport={"width": 1366, "height": 900}, locale="en-US", args=["--no-sandbox", "--disable-blink-features=AutomationControlled"])
+    ctx = chrome_tuned.persistent(p, f"/tmp/coupons_probe_{os.getpid()}", headless=False, viewport={"width": 1366, "height": 900}, locale="en-US", args=["--no-sandbox", "--disable-blink-features=AutomationControlled"])
     ctx.add_init_script(PATCHES)
     for name, url in PAGES.items():
         log = []

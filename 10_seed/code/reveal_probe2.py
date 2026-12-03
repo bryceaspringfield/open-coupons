@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
 import re, time
+import sys
+sys.path.insert(0, '/home/baspring/.claude/skills/efficiency')
+import chrome_tuned
 from playwright.sync_api import sync_playwright
 PAGES = {
     "groupon": "https://www.groupon.com/coupons/nike",
@@ -8,7 +11,7 @@ PAGES = {
 }
 BTN = re.compile(r"^\s*(get|show|reveal|see)\s+(promo\s+)?code", re.I)
 with sync_playwright() as p:
-    b = p.chromium.launch(headless=True, channel="chromium", args=["--no-sandbox"])
+    b = chrome_tuned.launch(p, headless=True, args=["--no-sandbox"])
     for name, url in PAGES.items():
         ctx = b.new_context(viewport={"width": 1366, "height": 900})
         log = []

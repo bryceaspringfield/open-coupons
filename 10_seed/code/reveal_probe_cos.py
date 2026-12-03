@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
 import time
+import sys
+sys.path.insert(0, '/home/baspring/.claude/skills/efficiency')
+import chrome_tuned
 from playwright.sync_api import sync_playwright
 with sync_playwright() as p:
-    b = p.chromium.launch(headless=True, args=["--no-sandbox"])
+    b = chrome_tuned.launch(p, headless=True, args=["--no-sandbox"])
     ctx = b.new_context(user_agent="Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36")
     log = []
     def on_resp(r):
