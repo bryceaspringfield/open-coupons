@@ -63,7 +63,12 @@ def main(ext_src, scratch):
     with sync_playwright() as p:
         ctx = p.firefox.launch_persistent_context(str(scratch / "profile"), headless=True, firefox_user_prefs=prefs,
                                                   args=["-start-debugger-server", str(RDP_PORT)])
-        time.sleep(2)
+        for _ in range(3):
+            try:
+                socket.create_connection(("127.0.0.1", RDP_PORT), timeout=1).close()
+                break
+            except OSError:
+                time.sleep(1)
         reply = rdp_install(ext)
         check("firefox: add-on installed", "addon" in reply, str(reply)[:200])
         page = ctx.pages[0] if ctx.pages else ctx.new_page()
