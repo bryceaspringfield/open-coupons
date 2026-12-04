@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 import argparse
 import concurrent.futures as cf
+import os
 import sqlite3
+import sys
 import threading
 import time
 import urllib.error
@@ -9,6 +11,9 @@ import urllib.parse
 import urllib.request
 import urllib.robotparser
 from collections import defaultdict
+
+sys.path.insert(0, os.path.expanduser("~/.claude/skills/efficiency"))
+import backoff
 
 UA = "Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0"
 lock = threading.Lock()
@@ -49,12 +54,13 @@ def host_worker(host, urls, db_path, gap):
     wait = max(gap, float(delay))
     refusals = done = 0
     for url in urls:
-        time.sleep(wait)
+        backoff.paced(host, wait)
         code, data = get(url)
         with lock:
             con.execute("insert or replace into pages values (?,?,?,?)", (url, code, time.time(), data))
             con.commit()
         done += 1
+        backoff.result(host, code == 200, refused=code in (403, 429), lo=float(delay))
         if code in (403, 429):
             refusals += 1
             if refusals >= 2:

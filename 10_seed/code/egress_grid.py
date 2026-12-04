@@ -6,6 +6,9 @@ import re
 import sys
 import time
 
+sys.path.insert(0, os.path.expanduser("~/.claude/skills/efficiency"))
+import backoff
+
 from curl_cffi import requests as creq
 
 SITES = {
@@ -37,7 +40,7 @@ def one(egress):
     rows = []
     for site, url in SITES.items():
         for client in CLIENTS:
-            time.sleep(GAP)
+            backoff.paced(site, GAP)
             t0 = time.time()
             try:
                 kw = {"impersonate": client} if client else {"headers": {"User-Agent": UA[None]}}
@@ -46,8 +49,10 @@ def one(egress):
                 chal = bool(CHALLENGE.search(body[:60000])) or r.headers.get("cf-mitigated") == "challenge"
                 verdict = "PASS" if r.status_code == 200 and not chal and len(body) > 20000 else "fail"
                 rows.append((site, name, kind, ip, client or "plain", r.status_code, len(body), int(chal), verdict, round(time.time() - t0, 1)))
+                backoff.result(site, verdict == "PASS", refused=chal or r.status_code in (403, 429))
             except Exception as e:
                 rows.append((site, name, kind, ip, client or "plain", f"ERR {type(e).__name__}", 0, 0, "fail", round(time.time() - t0, 1)))
+                backoff.result(site, False)
     return rows
 
 

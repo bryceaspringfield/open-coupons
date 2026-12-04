@@ -1,12 +1,15 @@
 #!/usr/bin/env python3
 import concurrent.futures as cf
 import json
+import os
 import re
 import sys
-import time
 import urllib.error
 import urllib.request
 import urllib.robotparser
+
+sys.path.insert(0, os.path.expanduser("~/.claude/skills/efficiency"))
+import backoff
 
 UA = "Mozilla/5.0 (X11; Linux x86_64) coupon-research/0.1"
 SOURCES = {
@@ -64,16 +67,18 @@ def probe(name, base, sample, terms_paths):
         out["crawl_delay"] = None
     out["robots_disallow_star"] = [l.strip() for l in robots.splitlines() if l.lower().startswith("disallow")][:40]
     for p in terms_paths:
-        time.sleep(GAP_S)
+        backoff.paced(name, GAP_S)
         st, html = get(base + p)
+        backoff.result(name, st == 200, refused=st in (403, 429))
         if st == 200 and len(html) > 2000:
             t = text_of(html)
             out["terms_url"] = base + p
             out["terms_hits"] = sorted({m.group(0).strip() for m in TERMS_RX.finditer(t)})[:12]
             break
         out.setdefault("terms_tried", []).append(f"{p} {st}")
-    time.sleep(GAP_S)
+    backoff.paced(name, GAP_S)
     st, body = get(base + sample)
+    backoff.result(name, st == 200, refused=st in (403, 429))
     out["sample_status"] = st
     out["sample_bytes"] = len(body)
     out["sample_head"] = body[:300] if base.endswith(".ch") else None
