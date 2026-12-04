@@ -53,6 +53,7 @@ def egress_proxy(name):
 
 sys.path.insert(0, os.path.expanduser("~/.claude/skills/efficiency"))
 import wb_gate  # noqa: E402  the broker paces each site and egress pair (/quality, 2026-11-09)
+import backoff  # noqa: E402
 EGRESS, GAP = None, None
 
 
@@ -89,7 +90,7 @@ def fetch(url, timeout, proxy):
         return -1, str(e).encode()[:300]
 
 
-def sitemap_pages(base, roots, pattern, gap, rp):
+def sitemap_pages(base, roots, pattern, rp):
     rx = re.compile(pattern)
     queue, seen, pages = [base + r for r in roots], set(), []
     while queue:
@@ -97,7 +98,6 @@ def sitemap_pages(base, roots, pattern, gap, rp):
         if sm in seen:
             continue
         seen.add(sm)
-        time.sleep(gap)
         st, body = get(sm)
         if st != 200:
             print(f"sitemap {sm} status {st}", flush=True)
@@ -166,7 +166,7 @@ def main():
             s.close()
         con.commit()
     if not con.execute("select count(*) from store_pages").fetchone()[0]:
-        pages = sitemap_pages(base, roots, pattern, gap, rp)
+        pages = sitemap_pages(base, roots, pattern, rp)
         pages += [f"{base}/shop/{slug}" for slug in SEEDS.get(a.source, [])]
         con.executemany("insert or ignore into store_pages values (?, ?)", [(u, time.time()) for u in pages])
         con.commit()
@@ -198,8 +198,9 @@ def main():
             if refusals >= MAX_REFUSALS:
                 print(f"stopping: {MAX_REFUSALS} refusals in a row", flush=True)
                 break
-            time.sleep(30 * refusals)
+            backoff.wait(a.source)
             continue
+        backoff.ok(a.source)
         refusals = 0
         html = body.decode("utf-8", "replace") if st == 200 else ""
         key = extract.store_key(urllib.parse.unquote(key_rx.match(url).group(key_group))) if key_group else None
