@@ -69,7 +69,10 @@ def main(ext_src, scratch):
         sw.evaluate("async () => { const m = (await chrome.storage.local.get('meta')).meta; m.generated = 'older'; m.fetched = 0; await chrome.storage.local.set({meta: m}); }")
         H.missing = "shards/33.json"
         sw.evaluate("() => { meta = null; }")
-        r = sw.evaluate("(s) => lookup(s)", sample[0]); time.sleep(8)
+        r = sw.evaluate("(s) => lookup(s)", sample[0])
+        end = time.time() + 8
+        while time.time() < end and sw.evaluate("() => refreshing"):
+            time.sleep(1)
         m2 = sw.evaluate("async () => (await chrome.storage.local.get('meta')).meta")
         check("a refresh with a missing shard keeps the stored database", len(r["codes"]) > 0 and m2["generated"] == "older", m2.get("generated"))
         H.missing = None
