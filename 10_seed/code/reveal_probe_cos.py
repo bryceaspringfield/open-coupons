@@ -16,7 +16,10 @@ with sync_playwright() as p:
     ctx.on("response", on_resp)
     page = ctx.new_page()
     page.goto("https://capitaloneshopping.com/s/nike.com/coupon", wait_until="domcontentloaded", timeout=60000)
-    time.sleep(4)
+    try:
+        page.wait_for_selector("button", timeout=4000)
+    except Exception:
+        pass
     btns = page.locator("button")
     texts = [t.strip()[:40] for t in btns.all_inner_texts()]
     print("buttons:", [t for t in texts if t][:30])

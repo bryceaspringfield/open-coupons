@@ -25,7 +25,10 @@ with sync_playwright() as p:
         print(f"## {name}", flush=True)
         try:
             page.goto(url, wait_until="domcontentloaded", timeout=60000)
-            time.sleep(4)
+            try:
+                page.wait_for_selector(sel, state="attached", timeout=4000)
+            except Exception:
+                pass
             n0 = len(log)
             els = page.locator(sel)
             print("buttons:", els.count())

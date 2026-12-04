@@ -26,7 +26,7 @@ with sync_playwright() as p:
         print(f"\n## {name}", flush=True)
         try:
             page.goto(url, wait_until="domcontentloaded", timeout=60000)
-            time.sleep(5)
+            page.get_by_text(BTN).first.wait_for(state="attached", timeout=5000)
             print("title:", page.title()[:100])
             n0 = len(log)
             btn = page.get_by_text(BTN).first
