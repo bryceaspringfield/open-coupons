@@ -35,5 +35,5 @@ A Firefox and Chrome extension for trying known coupon codes at checkout and kee
 
 ## License
 
-- [PolyForm Noncommercial 1.0.0](LICENSE.md): people, nonprofits, schools, public research, and government bodies may use, copy, change, and share it; commercial use is not allowed.
+- [MIT](LICENSE): anyone may use, copy, change, share, and sell it, keeping the license notice.
 - Credit is appreciated but not required.
