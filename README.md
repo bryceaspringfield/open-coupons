@@ -32,3 +32,8 @@ A Firefox and Chrome extension for trying known coupon codes at checkout and kee
 | [`10_seed/code/`](10_seed/code/) | Collect and merge coupon listings |
 | [`20_extension/code/`](20_extension/code/) | Extension and mock checkout tests |
 | [`99_overall/writeup/site/`](99_overall/writeup/site/) | Public search site and database |
+
+## License
+
+- [PolyForm Noncommercial 1.0.0](LICENSE.md): people, nonprofits, schools, public research, and government bodies may use, copy, change, and share it; commercial use is not allowed.
+- Credit is appreciated but not required.
