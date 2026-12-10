@@ -8,7 +8,7 @@ import sys
 import time
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-from run_tests import PORT, TEST_DB, check, results, serve, state, wait_state  # noqa: E402
+from run_tests import PORT, TEST_DB, check, results, serve, wait_state  # noqa: E402
 from playwright.sync_api import sync_playwright  # noqa: E402
 
 RDP_PORT = 6123

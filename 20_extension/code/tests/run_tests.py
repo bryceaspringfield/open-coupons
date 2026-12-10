@@ -79,7 +79,7 @@ def main(ext_src, scratch):
     serve()
     with sync_playwright() as p:
         ctx = chrome_tuned.persistent(p, str(scratch / "profile"), headless=True, args=[f"--disable-extensions-except={ext}", f"--load-extension={ext}",
-                  f"--host-resolver-rules=MAP *.test 127.0.0.1", "--no-sandbox"])
+                  "--host-resolver-rules=MAP *.test 127.0.0.1", "--no-sandbox"])
         sw = ctx.service_workers[0] if ctx.service_workers else ctx.wait_for_event("serviceworker", timeout=30000)
         names = ["amazon.com", "woo.test", "münchen.de", "a-b.co.uk", "例え.jp"]
         want = []
