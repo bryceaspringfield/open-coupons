@@ -2,7 +2,7 @@ const api = globalThis.browser ?? globalThis.chrome;
 
 async function main() {
   const [tab] = await api.tabs.query({ active: true, currentWindow: true });
-  let store = null;
+  let store;
   try { store = tab && tab.url && /^https?:/.test(tab.url) ? globalThis.OC_DOMAINS.storeKey(new URL(tab.url).hostname) : null; } catch (_) { store = null; }
 
   const summary = document.getElementById("summary"), table = document.getElementById("codes"), tryBtn = document.getElementById("try");
@@ -61,7 +61,7 @@ async function priceErrors(store) {
   }
   const label = store.split(".")[0];
   const here = items.filter(i => {
-    let h = "";
+    let h;
     try { h = globalThis.OC_DOMAINS.storeKey(new URL(i.vu || i.u).hostname) || ""; } catch (_) { h = ""; }
     return (h === store || i.s === label) && i.v !== "gone";
   }).sort((a, b) => (b.v === "active") - (a.v === "active") || (b.d || 0) - (a.d || 0));
