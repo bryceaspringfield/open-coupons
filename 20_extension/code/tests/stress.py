@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 import functools, http.server, json, pathlib, random, re, shutil, sys, threading, time
-import sys
 sys.path.insert(0, '/home/baspring/.claude/skills/efficiency')
 import chrome_tuned
 from playwright.sync_api import sync_playwright
@@ -49,7 +48,6 @@ def main(ext_src, scratch):
             if n == 64 and m: break
             time.sleep(1)
         check("refresh stores all 64 shards and the index", n == 64 and m, f"{n} shards, fetched={m}, {time.time() - t0:.1f} s")
-        import subprocess
         est = int(subprocess.check_output(["du", "-sb", str(scratch / "profile")]).split()[0])
         check("browser profile after the refresh under 400 MB", est < 400e6, "%.0f MB" % (est / 1e6))
         lat = []

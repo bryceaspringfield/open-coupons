@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 import sys, time
-import sys
 sys.path.insert(0, '/home/baspring/.claude/skills/efficiency')
 import chrome_tuned
 from playwright.sync_api import sync_playwright
