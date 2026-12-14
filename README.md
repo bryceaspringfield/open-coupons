@@ -18,7 +18,7 @@ no new tab, and no ads.
 | Folder | Holds |
 |---|---|
 | `20_extension/code/extension/` | the extension: `manifest.json` (Manifest V3, Firefox and Chrome), `background.js` (database and shares), `content.js` (the trial run and the share prompt), `lib/platforms.js` (coupon-field selectors by store and platform, and a generic field search), `popup.*`, `data/index.json` and `data/shards/` (the bundled database, 64 files by a hash of the store's domain) |
-| `99_overall/writeup/site/` | the static search page (`index.html`, served at https://bryceaspringfield.github.io/open-coupons/ and kept out of search engines) and its copy of `data/index.json` and `data/shards/` |
+| `99_overall/writeup/site/` | the static search page (`index.html`, served at https://bryceaspringfield.github.io/open-coupons/ and listed by search engines) and its copy of `data/index.json` and `data/shards/` |
 | `10_seed/code/` | the seed bank: `probe_sources.py` (robots.txt and terms of each source), `harvest.py` (one source's store pages into `10_seed/output/seed_<source>.sqlite`), `extract.py` (the generic code extractor), `build_db.py` (the merge into `data/index.json` and `data/shards/`) |
 | `20_extension/code/tests/` | mock checkout pages and `run_tests.py`, an end-to-end run in headless Chromium (`sbatch 20_extension/code/tests/run_tests.sbatch`) |
 
