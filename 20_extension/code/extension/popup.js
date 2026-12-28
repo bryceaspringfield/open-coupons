@@ -29,6 +29,16 @@ async function main() {
 
   priceErrors(store);
 
+  document.getElementById("subStore").value = store || "";
+  document.getElementById("submit").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const r = await api.runtime.sendMessage({ action: "share", store: document.getElementById("subStore").value, code: document.getElementById("subCode").value });
+    const msg = document.getElementById("subMsg");
+    if (r.invalid) msg.textContent = "Enter a store like example.com and a code of 3 to 32 letters and digits.";
+    else if (r.sent) msg.textContent = "Shared. Thank you.";
+    else { msg.textContent = "Press Submit on the GitHub page to finish."; await api.tabs.create({ url: r.url }); }
+  });
+
   const prefs = await api.runtime.sendMessage({ action: "prefs" });
   for (const key of ["autoOffer", "shareAsk"]) {
     const box = document.getElementById(key);
@@ -37,7 +47,7 @@ async function main() {
   }
   const st = await api.runtime.sendMessage({ action: "status" });
   document.getElementById("status").textContent =
-    `Database of ${st.generated || "unknown date"}: ${st.stores} stores.` + (st.queued ? ` ${st.queued} shared code(s) waiting to send.` : "");
+    `Database of ${st.generated || "unknown date"}: ${st.stores} stores.`;
 }
 
 const ERRORS_URL = "https://bryceaspringfield.github.io/price-error-finder/items.json";

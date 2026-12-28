@@ -22,6 +22,7 @@ TEST_DB = {
         "woo.test": [{"c": c, "s": "test"} for c in ["SAVE10", "BADCODE", "SAVE20", "TAKE5"]],
         "generic.test": [{"c": c, "s": "test"} for c in ["NOPE", "TAKE5", "SAVE20", "SAVE10"]],
         "reload.test": [{"c": c, "s": "test"} for c in ["XX1", "SAVE10", "SAVE20"]],
+        "applied.test": [{"c": c, "s": "test"} for c in ["NOPE", "SAVE20", "BADCODE"]],
     },
 }
 results = []
@@ -105,7 +106,8 @@ def main(ext_src, scratch):
         check("parseAmount", amts == [1234.56, 1234.56, 60, 80, 12.5, None], amts)
 
         cases = [("woo", "woo.html", "SAVE20", "64.00"), ("generic", "generic.html", "SAVE20", "96.00"),
-                 ("reload", "reload.html", "SAVE20", "48.00")]
+                 ("reload", "reload.html", "SAVE20", "48.00"),
+                 ("applied", "applied.html", "SAVE20", "80.00")]
         for name, path, want_code, want_total in cases:
             page.goto(f"http://{name}.test:{PORT}/{path}")
             s = wait_state(page, "offer", 20)
@@ -118,6 +120,10 @@ def main(ext_src, scratch):
             check(f"{name}: best code applied", s == f"done:{want_code}" and applied == want_code,
                   f"state={s} applied={applied} seconds={time.time() - t0:.1f}")
             check(f"{name}: total shown", want_total in total_text, want_total)
+            if name == "applied":
+                check("applied: cart item kept", not page.evaluate("() => document.body.dataset.itemRemoved"))
+                known = sw.evaluate("() => lookup('applied.test').then((r) => r.codes.map((k) => k.c))")
+                check("applied: page code picked up", "TAKE5" in known, known)
 
         page.goto(f"http://woo.test:{PORT}/woo.html")
         wait_state(page, "offer", 20)

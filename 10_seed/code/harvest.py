@@ -121,6 +121,7 @@ def main():
     ap.add_argument("--shard", default="0/1")
     ap.add_argument("--set", default="", help="a new shard set (r21), when the shard count changes: files seed_<source>_<set>_s<I>")
     ap.add_argument("--max-minutes", type=float, default=0, help="stop cleanly after this many minutes")
+    ap.add_argument("--max-age-days", type=float, default=6, help="refetch pages read longer ago than this")
     a = ap.parse_args()
     base, roots, pattern, key_group = SOURCES[a.source]
     global CLIENT, PROXY, EGRESS, GAP
@@ -170,7 +171,7 @@ def main():
         pages += [f"{base}/shop/{slug}" for slug in SEEDS.get(a.source, [])]
         con.executemany("insert or ignore into store_pages values (?, ?)", [(u, time.time()) for u in pages])
         con.commit()
-    con.execute("delete from pages_done where status not in (200, 404, 410)")
+    con.execute("delete from pages_done where status not in (200, 404, 410) or fetched < ?", (time.time() - a.max_age_days * 86400,))
     con.commit()
     import zlib
     todo = [u for (u,) in con.execute("select url from store_pages where url not in (select url from pages_done) order by url")

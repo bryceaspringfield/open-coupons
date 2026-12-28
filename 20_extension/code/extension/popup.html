@@ -11,6 +11,8 @@
   td.d { color: #555; font-size: 12px; }
   button { font: inherit; border-radius: 6px; border: 1px solid #888; background: #f4f4f4; padding: 3px 9px; cursor: pointer; }
   button.p { background: #1f6f43; border-color: #1f6f43; color: #fff; }
+  form { display: flex; gap: 4px; }
+  input[id^=sub] { min-width: 0; flex: 1; font: inherit; }
   label { display: block; margin: 4px 0; }
   .m { color: #555; font-size: 12px; }
   td.pr { white-space: nowrap; font-weight: 600; }
@@ -24,6 +26,14 @@
   <div id="summary" class="m"></div>
   <table id="codes"></table>
   <button id="try" class="p" hidden>Try codes on this page</button>
+  <hr>
+  <h1>Submit a working code</h1>
+  <form id="submit">
+    <input id="subStore" placeholder="store.com" aria-label="Store" required>
+    <input id="subCode" placeholder="CODE" aria-label="Code" required>
+    <button>Submit</button>
+  </form>
+  <div id="subMsg" class="m">Adds it to the public code database. It opens a GitHub page, where your GitHub name is shown.</div>
   <hr>
   <h1>Price errors</h1>
   <div id="errSummary" class="m"></div>

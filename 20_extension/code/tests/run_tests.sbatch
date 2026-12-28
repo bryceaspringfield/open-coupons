@@ -3,7 +3,7 @@
 #SBATCH -c 1
 #SBATCH --mem=4G
 #SBATCH -t 20
-#SBATCH -o .temp/logs/%x_%j.out
+#SBATCH -o .temp/slurm/%x_%j.out
 S=/tmp/coupons_test_$SLURM_JOB_ID
 PY=~/.conda/envs/browser/bin/python
 $PY 20_extension/code/tests/run_tests.py 20_extension/code/extension "$S/chromium"; rc1=$?

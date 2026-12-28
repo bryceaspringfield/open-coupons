@@ -6,10 +6,20 @@
   const P = globalThis.OC_PLATFORMS;
   const store = globalThis.OC_DOMAINS.storeKey(location.hostname);
   const RUN_KEY = "__open_coupons_run";
-  const MAX_CODES = 40;
+  const MAX_CODES = 60;
   const SETTLE_QUIET_MS = 700, SETTLE_MAX_MS = 7000, SETTLE_MIN_MS = 400;
   const CHECKOUT_URL_RX = /cart|checkout|basket|\bbag\b|order|payment|billing|purchase|subscribe|plans?\b|pricing/i;
   const ERROR_RX = /invalid|not valid|isn.t valid|expired|not applicable|doesn.t exist|does not exist|cannot be applied|can.t be applied|not eligible|unable to apply|minimum|not recognized|ungültig|no válido|non valide/i;
+
+  const REMOVE_TEXT_RX = /^\s*(remove( (coupon|code|promo( code)?|discount))?|delete|clear|[×✕✖x])\s*$/i;
+  const REMOVE_ATTR_RX = /remove|delete/i;
+  const COUPON_CTX_RX = /coupon|promo|voucher|discount code|code applied|applied code/i;
+  const CART_ITEM_RX = /\bqty\b|quantity|save for later|wishlist|move to|edit (item|lens)|add to (cart|bag)/i;
+  const NOT_CODE = new Set(["APPLY", "APPLIED", "CODE", "CODES", "COUPON", "PROMO", "REMOVE", "DELETE", "CLEAR", "DISCOUNT", "SAVE", "SAVED",
+    "SAVINGS", "TOTAL", "ORDER", "OFFER", "HERE", "NONE", "NULL", "BELOW", "ABOVE", "REQUIRED", "INVALID", "AREA", "HTML", "FREE", "SHIPPING", "YOUR", "THIS"]);
+  const PAGE_TEXT_RX = /\b(?:[Cc]ode|CODE)\b\s*[:\-–]?\s*["“']?([A-Z][A-Z0-9]{3,19})\b/g;
+  const PAGE_DATA_RX = [/(?:promoCode|couponCode|promo_code|coupon_code|discountCode)\\*"\s*:\s*\\*"([A-Z][A-Z0-9]{3,19})\\*"/g,
+    /(?:[Pp]romo_?[Cc]ode|[Cc]oupon_?[Cc]ode)[^\n]{0,60}?\bcode\\*"\s*:\s*\\*"([A-Z][A-Z0-9]{3,19})\\*"/g];
 
   let known = [];
   let storeSel = null;
@@ -80,16 +90,41 @@
     return loc.input ? loc : null;
   }
 
-  async function removeApplied(loc) {
-    const btn = loc.cfg && P.q(loc.cfg.remove);
+  function findApplied(last) {
+    const codes = [last, ...known.map((k) => k.c)].filter(Boolean);
+    for (const el of document.querySelectorAll("button, a, [role='button'], input[type='button']")) {
+      if (!P.visible(el)) continue;
+      const text = (el.textContent || el.value || "").trim();
+      const attrs = [el.getAttribute("aria-label"), el.getAttribute("title"), el.getAttribute("data-testid"), el.id, el.getAttribute("class")]
+        .filter(Boolean).join(" ");
+      if (!REMOVE_TEXT_RX.test(text) && !REMOVE_ATTR_RX.test(attrs)) continue;
+      let box = el;
+      for (let d = 0; d < 4 && box && box !== document.body; d++, box = box.parentElement) {
+        const around = box.innerText || "";
+        if (around.length > 250 || CART_ITEM_RX.test(around) || box.querySelector("select, input[type='number']")) break;
+        const ctx = COUPON_CTX_RX.test(`${around} ${attrs}`);
+        const hit = codes.find((c) => new RegExp(`(^|[^A-Za-z0-9])${c.replace(/[^A-Za-z0-9]/g, "\\$&")}($|[^A-Za-z0-9])`, "i").test(around));
+        if (hit && (hit === last || ctx)) return { btn: el, code: hit };
+        if (ctx) {
+          const token = (around.match(/\b[A-Z0-9]{4,20}\b/g) || []).find((t) => /[A-Z]/.test(t) && !NOT_CODE.has(t));
+          if (token) return { btn: el, code: token };
+          if (/applied/i.test(around)) return { btn: el, code: null };
+        }
+      }
+    }
+    return null;
+  }
+
+  async function removeApplied(last) {
+    const loc = P.locate(store, storeSel);
+    const btn = (loc.cfg && P.q(loc.cfg.remove)) || findApplied(last)?.btn;
     if (btn) { btn.click(); await settle(); }
   }
 
-  async function tryCode(code) {
+  async function tryCode(code, previous) {
+    await removeApplied(previous);
     let loc = await locateWithReveal();
     if (!loc) return { code, total: null, signal: "no-field" };
-    await removeApplied(loc);
-    loc = (await locateWithReveal()) || loc;
     setValue(loc.input, code);
     submit(loc);
     await settle();
@@ -122,28 +157,40 @@
     while (run.next < run.codes.length && !run.stopped) {
       const code = run.codes[run.next];
       run.next += 1; run.updated = Date.now(); run.pending = code; saveRun(run);
-      const res = await tryCode(code);
+      const res = await tryCode(code, run.results.at(-1)?.code);
       run.pending = null; run.results.push(res); run.updated = Date.now(); saveRun(run);
       showProgress(run);
     }
     const best = pickBest(run);
     if (best) {
       run.finalizing = best.code; run.updated = Date.now(); saveRun(run);
-      const res = await tryCode(best.code);
+      const res = await tryCode(best.code, run.results.at(-1)?.code);
       if (res.total != null) best.total = res.total;
+    } else if (run.original) {
+      await tryCode(run.original, run.results.at(-1)?.code);
     } else {
+      await removeApplied(run.results.at(-1)?.code);
       const loc = await locateWithReveal();
-      if (loc) { await removeApplied(loc); setValue(loc.input, ""); }
+      if (loc) setValue(loc.input, "");
     }
     sessionStorage.removeItem(RUN_KEY);
     running = false;
     showDone(run, best);
   }
 
-  async function startRun() {
+  async function startRun(force) {
+    const applied = findApplied(null);
+    if (applied && !applied.code && !force) {
+      render(`<div class="t">A coupon is already applied</div><div>Its code could not be read, so it cannot be put back afterwards. Note it first if you want to keep it.</div>`,
+        [["Remove it and try codes", () => startRun(true), true], ["Cancel", close]], "message");
+      return;
+    }
+    if (applied) { applied.btn.click(); await settle(); }
     const loc = await locateWithReveal();
     if (!loc) { showMessage("No coupon field found on this page. Open the cart or checkout page and try again."); return; }
-    const run = { store, codes: known.slice(0, MAX_CODES).map((k) => k.c), next: 0, results: [], base: readTotal(loc),
+    const original = applied?.code || null;
+    const codes = [...new Set([original, ...known.map((k) => k.c)].filter(Boolean))].slice(0, MAX_CODES);
+    const run = { store, codes, original, next: 0, results: [], base: readTotal(loc),
       started: Date.now(), updated: Date.now(), pending: null, stopped: false };
     await runTrials(run);
   }
@@ -191,8 +238,7 @@
     const code = armed.code;
     if (known.some((k) => k.c.toUpperCase() === code.toUpperCase())) return;
     const loc = P.locate(store, storeSel);
-    if (!loc.input) return;
-    const total = readTotal(loc), sig = signal(loc);
+    const total = readTotal(loc), sig = loc.input ? signal(loc) : findApplied(code) ? "success" : null;
     const worked = sig === "success" || (sig !== "failure" && total != null && armed.base != null && total < armed.base - 0.004);
     if (!worked) return;
     const prefs = (await send({ action: "prefs" })) || {};
@@ -255,8 +301,31 @@
   function showSharePrompt(code) {
     render(`<div class="t">The code <code>${esc(code)}</code> worked</div>
       <div>Share it with the open code database? It sends the site (${esc(store)}) and the code, and nothing else.</div>`,
-      [["Share", async () => { const r = await send({ action: "share", store, code }); showMessage(r && r.sent ? "Shared. Thank you." : "Saved; it is sent once sharing opens."); }, true],
+      [["Share", async () => {
+        const r = await send({ action: "share", store, code });
+        if (r && r.url) window.open(r.url, "_blank", "noopener");
+        showMessage(r && r.sent ? "Shared. Thank you." : r && r.url ? "Press Submit on the GitHub page to finish." : "The code could not be shared.");
+      }, true],
        ["No", close], ["Never ask", async () => { await send({ action: "setPrefs", prefs: { shareAsk: false } }); close(); }]], "share:" + code);
+  }
+
+  function pageCodes() {
+    const found = new Set();
+    const take = (rx, text) => { for (const m of text.matchAll(rx)) if (!NOT_CODE.has(m[1])) found.add(m[1]); };
+    take(PAGE_TEXT_RX, (document.body.innerText || "").slice(0, 200000));
+    for (const s of document.scripts) {
+      const t = s.textContent || "";
+      if (t.length < 4000000 && /promo|coupon|discountCode/i.test(t)) for (const rx of PAGE_DATA_RX) take(rx, t);
+    }
+    return [...found].slice(0, 20);
+  }
+
+  async function collectPageCodes() {
+    const codes = pageCodes();
+    if (!codes.length) return;
+    await send({ action: "seen", store, codes });
+    const have = new Set(known.map((k) => k.c.toUpperCase()));
+    known = [...codes.filter((c) => !have.has(c)).map((c) => ({ c, d: "Seen on this site" })), ...known];
   }
 
   async function init() {
@@ -264,8 +333,11 @@
     known = (res && res.codes) || [];
     storeSel = (res && res.selectors) || null;
     watchManualEntry();
+    await collectPageCodes();
+    setTimeout(() => { if (!running) collectPageCodes(); }, 4000);
     const run = loadRun();
     if (run && run.store === store) { resumeRun(run); return; }
+    if (!known.length) await sleep(4500);
     if (!known.length || sessionStorage.getItem("__open_coupons_dismissed")) return;
     const prefs = (await send({ action: "prefs" })) || {};
     if (prefs.autoOffer === false) return;
@@ -273,7 +345,7 @@
     for (const wait of [0, 2000, 5000]) {
       await sleep(wait);
       const loc = P.locate(store, storeSel);
-      if (loc.input || (loc.reveal && (CHECKOUT_URL_RX.test(location.pathname) || P.findTotalGeneric()))) {
+      if (loc.input || findApplied(null) || (loc.reveal && (CHECKOUT_URL_RX.test(location.pathname) || P.findTotalGeneric()))) {
         if (autorun) { history.replaceState(null, "", location.pathname + location.search); startRun(); } else showOffer();
         return;
       }

@@ -1,0 +1,24 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Cart</title><script src="shared.js"></script></head>
+<body><main>
+  <h1>Cart</h1>
+  <div id="banner">New here? Use code TAKE5 today.</div>
+  <div class="item"><span>Frame</span> <label>Qty <select><option>1</option></select></label> <button onclick="document.body.dataset.itemRemoved=1">Remove</button></div>
+  <div id="box"></div>
+  <div class="sum"><span>Order total</span><span><b id="t">$90.00</b></span></div>
+</main>
+<script>
+const box = document.getElementById("box");
+function render(code, error) {
+  document.getElementById("t").textContent = "$" + mockTotal(100, code).toFixed(2);
+  document.body.dataset.applied = code || "";
+  box.innerHTML = code
+    ? `<div>Promo ${code} applied <button id="rm">Remove</button></div>`
+    : `<input id="pc" placeholder="Promo code"><button id="go">Apply</button><div>${error || ""}</div>`;
+  if (code) box.querySelector("#rm").onclick = () => setTimeout(() => render(null), 200);
+  else box.querySelector("#go").onclick = () => {
+    const c = box.querySelector("#pc").value.trim().toUpperCase();
+    setTimeout(() => render(MOCK_CODES[c] ? c : null, MOCK_CODES[c] ? "" : "This code is invalid."), 300);
+  };
+}
+render("SAVE10");
+</script></body></html>

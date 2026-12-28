@@ -2,6 +2,8 @@ const api = globalThis.browser ?? globalThis.chrome;
 
 const DB_URL = "https://bryceaspringfield.github.io/open-coupons/data/";
 const SHARE_ENDPOINT = "";
+const SUBMIT_URL = "https://github.com/bryceaspringfield/open-coupons/issues/new";
+const SEEN_MS = 60 * 24 * 3600 * 1000;
 const REFRESH_MS = 24 * 3600 * 1000;
 const DEFAULT_PREFS = { autoOffer: true, shareAsk: true };
 
@@ -30,7 +32,11 @@ async function lookup(store) {
   const key = "shard" + shardOf(store, m.shards);
   const got = m.fetched ? await api.storage.local.get([key]) : {};
   const part = got[key] || await bundled(`shards/${shardOf(store, m.shards)}.json`);
-  return { codes: part.domains[store] || [], selectors: (part.selectors || {})[store] || null, generated: m.generated };
+  const listed = part.domains[store] || [];
+  const seen = ((await api.storage.local.get(["seen:" + store]))["seen:" + store] || []).filter((x) => Date.now() - x.t < SEEN_MS);
+  const top = new Set(seen.map((x) => x.c));
+  const codes = [...seen.map((x) => ({ c: x.c, d: "Seen on this site" })), ...listed.filter((k) => !top.has(k.c.toUpperCase()))];
+  return { codes, selectors: (part.selectors || {})[store] || null, generated: m.generated };
 }
 
 async function refreshDb() {
@@ -60,24 +66,26 @@ async function prefs() {
   return { ...DEFAULT_PREFS, ...(got.prefs || {}) };
 }
 
+async function remember(store, codes) {
+  const key = "seen:" + store;
+  const old = (await api.storage.local.get([key]))[key] || [];
+  const fresh = codes.map((c) => ({ c, t: Date.now() }));
+  await api.storage.local.set({ [key]: [...fresh, ...old.filter((x) => !codes.includes(x.c))].slice(0, 20) });
+}
+
 async function share(store, code) {
-  const got = await api.storage.local.get(["shareQueue"]);
-  const queue = got.shareQueue || [];
-  if (!queue.some((x) => x.store === store && x.code === code)) queue.push({ store, code });
-  let sent = false;
+  store = store.trim().toLowerCase().replace(/^(https?:\/\/)?(www\.)?/, "").replace(/\/.*$/, "");
+  code = code.trim().toUpperCase();
+  if (!/^[a-z0-9.-]+\.[a-z]{2,}$/.test(store) || !/^[A-Z0-9][A-Z0-9_-]{2,31}$/.test(code)) return { sent: false, invalid: true };
+  await remember(store, [code]);
   if (SHARE_ENDPOINT) {
-    const keep = [];
-    for (const item of queue) {
-      try {
-        const r = await fetch(SHARE_ENDPOINT, { method: "POST", credentials: "omit", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ store: item.store, code: item.code }) });
-        if (r.ok) { if (item.store === store && item.code === code) sent = true; } else keep.push(item);
-      } catch (_) { keep.push(item); }
-    }
-    queue.length = 0; queue.push(...keep);
+    try {
+      const r = await fetch(SHARE_ENDPOINT, { method: "POST", credentials: "omit", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ store, code }) });
+      if (r.ok) return { sent: true };
+    } catch (_) {  }
   }
-  await api.storage.local.set({ shareQueue: queue });
-  return { sent, queued: queue.length };
+  return { sent: false, url: `${SUBMIT_URL}?title=${encodeURIComponent(`code: ${store} ${code}`)}&body=${encodeURIComponent("Submitted from the Open Coupons extension.")}` };
 }
 
 api.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
@@ -86,11 +94,11 @@ api.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
       case "codes": return lookup(String(msg.store));
       case "prefs": return prefs();
       case "setPrefs": { const p = { ...(await prefs()), ...msg.prefs }; await api.storage.local.set({ prefs: p }); return p; }
+      case "seen": return remember(String(msg.store).slice(0, 253), (msg.codes || []).map((c) => String(c).slice(0, 32)).slice(0, 20));
       case "share": return share(String(msg.store).slice(0, 253), String(msg.code).slice(0, 64));
       case "status": {
         const d = await loadMeta();
-        const q = (await api.storage.local.get(["shareQueue"])).shareQueue || [];
-        return { generated: d.generated, stores: d.stores, queued: q.length };
+        return { generated: d.generated, stores: d.stores };
       }
       default: return null;
     }

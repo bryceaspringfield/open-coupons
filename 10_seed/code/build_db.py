@@ -18,6 +18,7 @@ SOURCE_URLS = {
     "groupon": "https://www.groupon.com/coupons",
     "couponfollow": "https://couponfollow.com",
     "shared": "codes users of the extension chose to share",
+    "storefront": "codes shown on the store's own front page",
 }
 
 
@@ -52,6 +53,7 @@ def selectors():
 
 
 N_SHARDS = 64
+SINGLE_USE = re.compile(r"single[- ]use|one[- ]time (use )?code", re.I)
 
 
 def shard_of(domain):
@@ -71,6 +73,9 @@ def main():
             exp = re.search(r"expires=(\d{4}-\d{2}-\d{2})", extra or "")
             if exp and exp.group(1) < today:
                 stats[src, "expired"] += 1
+                continue
+            if SINGLE_USE.search(desc or ""):
+                stats[src, "single use"] += 1
                 continue
             rows.append((src, key, code, desc, seen))
         con.close()
@@ -108,7 +113,7 @@ def main():
     domains = {}
     for key in sorted(stores):
         recs = list(stores[key].values())
-        recs.sort(key=lambda r: (len(r["s"]), r["seen"] or ""), reverse=True)
+        recs.sort(key=lambda r: (bool({"storefront", "shared"} & set(r["s"])), r["seen"] or "", len(r["s"])), reverse=True)
         domains[key] = [{k: v for k, v in r.items() if v} for r in recs]
     n_codes = sum(len(v) for v in domains.values())
     sel = selectors()

@@ -9,9 +9,10 @@ no new tab, and no ads.
 - The extension downloads the whole code database (once a day, as 64 files from https://bryceaspringfield.github.io/open-coupons/data/, the same files for every user)
   and looks a store up in the browser, so no request names the site being visited.
 - It collects no personal, browsing, or ad data, and it swaps no affiliate cookies.
-- Its only upload: after a code the user typed works and is missing from the database, it asks whether to share the code,
-  and a share sends the store and the code alone. Shares wait in a local queue until a receiving endpoint is approved
-  (`SHARE_ENDPOINT` in `20_extension/code/extension/background.js`).
+- Its only upload is a code the user chooses to submit (the popup's form, or the prompt after a typed code works). With
+  `SHARE_ENDPOINT` empty, a submission opens a filled-in issue on the public GitHub project, which shows the user's GitHub
+  name. `10_seed/code/ingest_submissions.py` adds those issues to the database.
+- Codes shown on a store's pages are read in the browser and kept there.
 
 ## Layout
 
@@ -32,6 +33,16 @@ no new tab, and no ads.
 
 Each code is typed through the field's native value setter (React and Vue checkouts ignore a plain assignment), applied,
 and read once the page stops changing. A checkout which reloads on every code resumes the run from `sessionStorage`.
+
+## Applied coupons
+
+Some checkouts (Zenni) take a new code only after the old one is removed. The run removes the applied coupon before each
+code, and puts the original one back when no other code does better.
+
+## Refresh
+
+`10_seed/code/refresh.sbatch` reads every listed store's front page (`storefront.py`), takes in submissions, rebuilds the
+database, and publishes it. `harvest.py` refetches pages older than `--max-age-days`.
 
 ## Seed sources (checked 2026-11-08)
 
