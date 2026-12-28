@@ -12,3 +12,4 @@ $PY 10_seed/code/build_db.py
 git add 99_overall/writeup/site/data 20_extension/code/extension/data
 git diff --cached --quiet || git commit -qm "Code database refreshed: front pages and user submissions"
 git push -q
+bash 10_seed/code/publish.sh
