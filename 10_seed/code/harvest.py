@@ -171,11 +171,13 @@ def main():
         pages += [f"{base}/shop/{slug}" for slug in SEEDS.get(a.source, [])]
         con.executemany("insert or ignore into store_pages values (?, ?)", [(u, time.time()) for u in pages])
         con.commit()
+    last = dict(con.execute("select url, fetched from pages_done"))
     con.execute("delete from pages_done where status not in (200, 404, 410) or fetched < ?", (time.time() - a.max_age_days * 86400,))
     con.commit()
     import zlib
     todo = [u for (u,) in con.execute("select url from store_pages where url not in (select url from pages_done) order by url")
             if nshard == 1 or zlib.crc32(u.encode()) % nshard == shard]
+    todo.sort(key=lambda u: last.get(u, 0))
     total = con.execute("select count(*) from store_pages").fetchone()[0]
     print(f"{a.source}: {total} store pages, {len(todo)} to fetch, gap {gap} s", flush=True)
     if a.list_only:

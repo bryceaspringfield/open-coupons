@@ -1,7 +1,6 @@
 const api = globalThis.browser ?? globalThis.chrome;
 
 const DB_URL = "https://bryceaspringfield.github.io/open-coupons/data/";
-const SHARE_ENDPOINT = "";
 const SUBMIT_URL = "https://github.com/bryceaspringfield/open-coupons/issues/new";
 const SEEN_MS = 60 * 24 * 3600 * 1000;
 const REFRESH_MS = 24 * 3600 * 1000;
@@ -78,13 +77,6 @@ async function share(store, code) {
   code = code.trim().toUpperCase();
   if (!/^[a-z0-9.-]+\.[a-z]{2,}$/.test(store) || !/^[A-Z0-9][A-Z0-9_-]{2,31}$/.test(code)) return { sent: false, invalid: true };
   await remember(store, [code]);
-  if (SHARE_ENDPOINT) {
-    try {
-      const r = await fetch(SHARE_ENDPOINT, { method: "POST", credentials: "omit", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ store, code }) });
-      if (r.ok) return { sent: true };
-    } catch (_) {  }
-  }
   return { sent: false, url: `${SUBMIT_URL}?title=${encodeURIComponent(`code: ${store} ${code}`)}&body=${encodeURIComponent("Submitted from the Open Coupons extension.")}` };
 }
 
