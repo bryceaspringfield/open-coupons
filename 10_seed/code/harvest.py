@@ -37,6 +37,8 @@ MAX_REFUSALS = 10
 
 
 IMPERSONATE = {"simplycodes": "safari", "groupon": "safari", "retailmenot": "safari", "couponcabin": "safari"}
+BROWSER = {"groupon"}
+FIREFOX, PAGE = None, None
 CLIENT = None
 PROXY = None
 
@@ -54,7 +56,7 @@ def egress_proxy(name):
 sys.path.insert(0, os.path.expanduser("~/.claude/skills/efficiency"))
 import wb_gate  # noqa: E402  the broker paces each site and egress pair (/quality, 2026-11-09)
 import backoff  # noqa: E402
-EGRESS, GAP = None, None
+EGRESS, GAP, BROWSING = None, None, False
 
 
 def get(url, timeout=45):
@@ -64,7 +66,29 @@ def get(url, timeout=45):
         return st, data
 
 
+def browse(url, timeout, proxy):
+    global FIREFOX, PAGE
+    try:
+        if FIREFOX is None:
+            from playwright.sync_api import sync_playwright
+            FIREFOX = sync_playwright().start().firefox.launch()
+        if "/api/redemption/" in url:
+            st, text = PAGE.evaluate("async u => { const r = await fetch(u); return [r.status, await r.text()]; }", url)
+            return st, text.encode()
+        if PAGE:
+            PAGE.context.close()
+        PAGE = FIREFOX.new_context(proxy={"server": proxy} if proxy else None).new_page()
+        r = PAGE.goto(url, timeout=timeout * 1000, wait_until="domcontentloaded")
+        body = r.body()[:12_000_000]
+        PAGE.wait_for_timeout(4000)
+        return r.status, body
+    except Exception as e:
+        return -1, str(e).encode()[:300]
+
+
 def fetch(url, timeout, proxy):
+    if BROWSING and ("/coupons/" in url or "/api/redemption/" in url):
+        return browse(url, timeout, proxy)
     if CLIENT:
         from curl_cffi import requests as creq
         try:
@@ -124,7 +148,8 @@ def main():
     ap.add_argument("--max-age-days", type=float, default=6, help="refetch pages read longer ago than this")
     a = ap.parse_args()
     base, roots, pattern, key_group = SOURCES[a.source]
-    global CLIENT, PROXY, EGRESS, GAP
+    global CLIENT, PROXY, EGRESS, GAP, BROWSING
+    BROWSING = a.source in BROWSER
     CLIENT = IMPERSONATE.get(a.source)
     PROXY = egress_proxy(a.egress) if a.egress else None
     EGRESS = a.egress
