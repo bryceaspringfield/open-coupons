@@ -182,7 +182,7 @@ def main():
         gap = a.gap or GAP_BY_SOURCE.get(a.source, 3.0)
     GAP = gap
 
-    if nshard > 1:
+    if nshard > 1 or a.set:
         import glob
         for f in sorted(glob.glob(f"10_seed/output/seed_{a.source}*.sqlite")):
             if os.path.abspath(f) == os.path.abspath(mine) or not re.fullmatch(rf"seed_{a.source}(_r\d+)?(_s\d+)?\.sqlite", os.path.basename(f)):
