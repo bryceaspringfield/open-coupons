@@ -23,6 +23,7 @@ TEST_DB = {
         "generic.test": [{"c": c, "s": "test"} for c in ["NOPE", "TAKE5", "SAVE20", "SAVE10"]],
         "reload.test": [{"c": c, "s": "test"} for c in ["XX1", "SAVE10", "SAVE20"]],
         "applied.test": [{"c": c, "s": "test"} for c in ["NOPE", "SAVE20", "BADCODE"]],
+        "skip.test": [{"c": "SAVE20", "v": {"p": 20}}, {"c": "NOPE"}, {"c": "SAVE10", "v": {"p": 10}}, {"c": "TAKE5", "v": {"a": 5}}],
         "late.test": [{"c": c, "s": "test"} for c in ["SAVE10"]],
         "limit.test": [{"c": c, "s": "test"} for c in ["NOPE", "SAVE10", "BADCODE", "XX2", "SAVE20", "TAKE5"]],
     },
@@ -126,6 +127,23 @@ def main(ext_src, scratch):
                 check("applied: cart item kept", not page.evaluate("() => document.body.dataset.itemRemoved"))
                 known = sw.evaluate("() => lookup('applied.test').then((r) => r.codes.map((k) => k.c))")
                 check("applied: page code picked up", "TAKE5" in known, known)
+
+        tried = "() => chrome.storage.local.get(['tried:skip.test']).then((g) => g['tried:skip.test'].codes)"
+        page.goto(f"http://skip.test:{PORT}/generic.html")
+        wait_state(page, "offer", 20)
+        try_now(ctx, sw)
+        s = wait_state(page, "done:", 120)
+        seen = sw.evaluate(tried)
+        check("skip: codes that cannot beat the best are skipped", s == "done:SAVE20" and seen == ["SAVE20", "NOPE"], f"{s} {seen}")
+        page.reload()
+        wait_state(page, "offer", 20)
+        sw.evaluate("""async () => {
+            const [tab] = await chrome.tabs.query({active: true});
+            await chrome.tabs.sendMessage(tab.id, {action: 'tryNow', all: true});
+        }""")
+        s = wait_state(page, "done:", 120)
+        seen = sw.evaluate(tried)
+        check("skip: try all tries every code", s == "done:SAVE20" and len(seen) == 4, f"{s} {seen}")
 
         page.goto(f"http://late.test:{PORT}/late.html")
         s = wait_state(page, "offer", 30)

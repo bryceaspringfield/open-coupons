@@ -101,14 +101,37 @@
   const rateText = () => RATE_RX.test(document.body.innerText || "");
   const stored = async (key) => (await api.storage.local.get([key]))[key];
 
-  async function batchCodes(original) {
-    const all = [...new Set(known.map((k) => k.c).filter(Boolean))].slice(0, MAX_CODES);
+  async function batchCodes(original, all) {
+    const every = [...new Set(known.map((k) => k.c).filter(Boolean))].slice(0, MAX_CODES).filter((c) => c !== original);
     const seen = await stored("tried:" + store);
-    let tried = seen && Date.now() - seen.t < TRIED_MS ? seen.codes : [];
-    let left = all.filter((c) => c !== original && !tried.includes(c));
-    if (!left.length) { tried = []; left = all.filter((c) => c !== original); }
-    const size = Math.min((await stored("limit:" + store)) || BATCH, BATCH);
-    return { codes: [original, ...left.slice(0, size)].filter(Boolean), tried, rest: Math.max(0, left.length - size) };
+    let tried = !all && seen && Date.now() - seen.t < TRIED_MS ? seen.codes : [];
+    let queue = every.filter((c) => !tried.includes(c));
+    if (!queue.length) { tried = []; queue = every; }
+    const limit = await stored("limit:" + store);
+    const size = Math.min(limit || (all ? MAX_CODES : BATCH), all ? MAX_CODES : BATCH);
+    return { queue, tried, size: size + (original ? 1 : 0), original };
+  }
+
+  function bound(code, base) {
+    const v = known.find((k) => k.c === code)?.v;
+    if (!v || base == null) return Infinity;
+    return Math.max(v.p ? base * v.p / 100 : 0, v.a || 0);
+  }
+  const savedSoFar = (run) => {
+    const best = pickBest(run);
+    return best && best.total != null && run.base != null ? run.base - best.total : 0;
+  };
+  const beaten = (run, code) => !run.all && savedSoFar(run) > 0 && bound(code, run.base) <= savedSoFar(run) + 0.005;
+
+  function nextCode(run) {
+    if (run.original && !run.results.length) return run.original;
+    if (run.results.length >= run.size) return null;
+    while (run.queue.length) {
+      const code = run.queue.shift();
+      if (!beaten(run, code)) return code;
+      run.skipped.push(code);
+    }
+    return null;
   }
 
   function findApplied(last) {
@@ -175,9 +198,8 @@
   async function runTrials(run) {
     running = true;
     showProgress(run);
-    while (run.next < run.codes.length && !run.stopped) {
-      const code = run.codes[run.next];
-      run.next += 1; run.updated = Date.now(); run.pending = code; saveRun(run);
+    for (let code; !run.stopped && (code = nextCode(run));) {
+      run.updated = Date.now(); run.pending = code; saveRun(run);
       const refused = refusedRequests;
       const res = await tryCode(code, run.results.at(-1)?.code);
       run.pending = null;
@@ -212,26 +234,26 @@
     showDone(run, best);
   }
 
-  async function startRun(force) {
+  async function startRun(force, all) {
     const blocked = await stored("block:" + store);
     if (!force && blocked && Date.now() - blocked < COOLDOWN_MS) {
       const mins = Math.ceil((COOLDOWN_MS - (Date.now() - blocked)) / 60000);
       render(`<div class="t">This store limited code attempts</div><div>Waiting about ${mins} more minutes is safest.</div>`,
-        [["Close", close, true], ["Try anyway", () => startRun(true)]], "message");
+        [["Close", close, true], ["Try anyway", () => startRun(true, all)]], "message");
       return;
     }
     const applied = findApplied(null);
     if (applied && !applied.code && !force) {
       render(`<div class="t">A coupon is already applied</div><div>Its code could not be read, so it cannot be put back afterwards. Note it first if you want to keep it.</div>`,
-        [["Remove it and try codes", () => startRun(true), true], ["Cancel", close]], "message");
+        [["Remove it and try codes", () => startRun(true, all), true], ["Cancel", close]], "message");
       return;
     }
     if (applied) { applied.btn.click(); await settle(); }
     const loc = await locateWithReveal();
     if (!loc) { showMessage("No coupon field found on this page. Open the cart or checkout page and try again."); return; }
     const original = applied?.code || null;
-    const { codes, tried, rest } = await batchCodes(original);
-    const run = { store, codes, tried, rest, rateSeen: rateText(), original, next: 0, results: [], base: readTotal(loc),
+    const batch = await batchCodes(original, all);
+    const run = { store, ...batch, all: !!all, skipped: [], rateSeen: rateText(), results: [], base: readTotal(loc),
       started: Date.now(), updated: Date.now(), pending: null, stopped: false };
     await runTrials(run);
   }
@@ -326,7 +348,9 @@
       [["Try codes", () => startRun(), true], ["Not now", () => { sessionStorage.setItem("__open_coupons_dismissed", "1"); close(); }]], "offer");
   }
   function showProgress(run) {
-    render(`<div class="t">Trying codes: ${run.results.length} of ${run.codes.length}</div>
+    const left = run.queue.filter((c) => !beaten(run, c)).length + (run.pending ? 1 : 0);
+    const total = Math.max(run.results.length, Math.min(run.size, run.results.length + left));
+    render(`<div class="t">Trying codes: ${run.results.length} of ${total}</div>
       <div class="m">Total before codes: ${money(run.base)}. Lowest so far: ${money(pickBest(run)?.total ?? null)}.</div>`,
       [["Stop", () => { run.stopped = true; saveRun(run); }]], "progress");
   }
@@ -335,10 +359,14 @@
       <div class="m">Next time fewer codes are tried here, starting with untried ones.</div>`, [["Close", close, true]], "limited:" + (best?.code || "none"));
   }
   function showDone(run, best) {
-    const more = run.rest ? [[`Try ${Math.min(run.rest, BATCH)} more`, () => startRun()]] : [];
+    const rest = run.queue.filter((c) => !beaten(run, c)).length;
+    const skipped = run.skipped.length + run.queue.length - rest;
+    const more = rest ? [[`Try ${Math.min(rest, BATCH)} more`, () => startRun()]] : [];
+    if (skipped) more.push(["Try all anyway", () => startRun(false, true)]);
+    const note = skipped ? ` Skipped ${skipped} listed to save no more.` : "";
     if (best) {
       const saved = run.base != null && best.total != null ? ` Total ${money(run.base)} to ${money(best.total)}.` : "";
-      render(`<div class="t">Applied <code>${esc(best.code)}</code></div><div>${saved} Tried ${run.results.length} codes.</div>`, [["Close", close, true], ...more], "done:" + best.code);
+      render(`<div class="t">Applied <code>${esc(best.code)}</code></div><div>${saved} Tried ${run.results.length} codes.${note}</div>`, [["Close", close, true], ...more], "done:" + best.code);
     } else {
       render(`<div class="t">No code lowered the total</div><div class="m">Tried ${run.results.length} codes on ${esc(store)}.</div>`, [["Close", close, true], ...more], "done:none");
     }
@@ -409,7 +437,7 @@
   }
 
   api.runtime.onMessage.addListener((msg) => {
-    if (msg && msg.action === "tryNow") { startRun(); }
+    if (msg && msg.action === "tryNow") { startRun(false, msg.all); }
   });
 
   init();

@@ -56,6 +56,18 @@ N_SHARDS = 64
 SINGLE_USE = re.compile(r"single[- ]use|one[- ]time (use )?code", re.I)
 
 
+PCT = re.compile(r"(\d{1,2})\s?%\s*(?:off|discount|savings?\b)|sav(?:e|ing)\s+(?:up to\s+)?(\d{1,2})\s?%", re.I)
+AMT = re.compile(r"[$£€]\s?(\d{1,4}(?:\.\d\d)?)\s*(?:off|discount)|sav(?:e|ing)\s+(?:up to\s+)?[$£€]\s?(\d{1,4}(?:\.\d\d)?)", re.I)
+EXTRA = re.compile(r"free|bogo|buy (one|\d)|gift|bonus|cash ?back|reward", re.I)
+
+
+def saving(desc):
+    if not desc or EXTRA.search(desc):
+        return None
+    out = {k: max(float(a or b) for a, b in found) for k, found in (("p", PCT.findall(desc)), ("a", AMT.findall(desc))) if found}
+    return out or None
+
+
 def shard_of(domain):
     h = 0x811C9DC5
     for b in domain.encode("utf-8"):
@@ -114,7 +126,7 @@ def main():
     for key in sorted(stores):
         recs = list(stores[key].values())
         recs.sort(key=lambda r: (bool({"storefront", "shared"} & set(r["s"])), r["seen"] or "", len(r["s"])), reverse=True)
-        domains[key] = [{k: v for k, v in r.items() if v} for r in recs]
+        domains[key] = [{k: v for k, v in dict(r, v=saving(r["d"])).items() if v} for r in recs]
     n_codes = sum(len(v) for v in domains.values())
     sel = selectors()
     db = {"generated": today, "stores": len(domains), "codes": n_codes,
