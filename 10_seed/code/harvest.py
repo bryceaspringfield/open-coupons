@@ -141,6 +141,7 @@ def main():
     ap.add_argument("--gap", type=float, default=None, help="seconds between requests (default: GAP_BY_SOURCE, else 3)")
     ap.add_argument("--limit", type=int, default=0)
     ap.add_argument("--list-only", action="store_true")
+    ap.add_argument("--probe", action="store_true", help="exit 0 if one store page answers 200 through this egress")
     ap.add_argument("--egress", default=None)
     ap.add_argument("--shard", default="0/1")
     ap.add_argument("--set", default="", help="a new shard set (r21), when the shard count changes: files seed_<source>_<set>_s<I>")
@@ -154,11 +155,16 @@ def main():
     PROXY = egress_proxy(a.egress) if a.egress else None
     EGRESS = a.egress
     shard, nshard = map(int, a.shard.split("/"))
+    if a.probe:
+        import glob
+        seed = sorted(glob.glob(f"10_seed/output/seed_{a.source}*.sqlite"))[0]
+        url = sqlite3.connect(seed).execute("select url from store_pages order by random() limit 1").fetchone()[0]
+        GAP = GAP_BY_SOURCE.get(a.source, 3.0)
+        sys.exit(0 if get(url)[0] == 200 else 1)
 
     if a.set and not re.fullmatch(r"r\d+", a.set):
         raise SystemExit("--set takes r<N>")
     mine = f"10_seed/output/seed_{a.source}" + (f"_{a.set}" if a.set else "") + (f"_s{shard}" if nshard > 1 else "") + ".sqlite"
-    fresh_file = not os.path.exists(mine)
     con = sqlite3.connect(mine)
     con.executescript("""
       create table if not exists store_pages (url text primary key, listed real);
@@ -184,9 +190,10 @@ def main():
             s = sqlite3.connect(f)
             try:
                 con.executemany("insert or ignore into store_pages values (?, ?)", s.execute("select url, listed from store_pages"))
-                if fresh_file:
-                    con.executemany("insert or ignore into pages_done values (?, ?, ?, ?, ?)",
-                                    s.execute("select url, status, fetched, n_codes, store_key from pages_done where status in (200, 404, 410)"))
+                con.executemany("insert into pages_done values (?, ?, ?, ?, ?) on conflict(url) do update set "
+                                "status=excluded.status, fetched=excluded.fetched, n_codes=excluded.n_codes, store_key=excluded.store_key "
+                                "where excluded.fetched > pages_done.fetched",
+                                s.execute("select url, status, fetched, n_codes, store_key from pages_done where status in (200, 404, 410)"))
             except sqlite3.OperationalError:
                 pass
             s.close()
