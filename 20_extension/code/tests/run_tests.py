@@ -23,6 +23,8 @@ TEST_DB = {
         "generic.test": [{"c": c, "s": "test"} for c in ["NOPE", "TAKE5", "SAVE20", "SAVE10"]],
         "reload.test": [{"c": c, "s": "test"} for c in ["XX1", "SAVE10", "SAVE20"]],
         "applied.test": [{"c": c, "s": "test"} for c in ["NOPE", "SAVE20", "BADCODE"]],
+        "late.test": [{"c": c, "s": "test"} for c in ["SAVE10"]],
+        "limit.test": [{"c": c, "s": "test"} for c in ["NOPE", "SAVE10", "BADCODE", "XX2", "SAVE20", "TAKE5"]],
     },
 }
 results = []
@@ -124,6 +126,20 @@ def main(ext_src, scratch):
                 check("applied: cart item kept", not page.evaluate("() => document.body.dataset.itemRemoved"))
                 known = sw.evaluate("() => lookup('applied.test').then((r) => r.codes.map((k) => k.c))")
                 check("applied: page code picked up", "TAKE5" in known, known)
+
+        page.goto(f"http://late.test:{PORT}/late.html")
+        s = wait_state(page, "offer", 30)
+        check("late field: offer shown", s == "offer", s)
+
+        page.goto(f"http://limit.test:{PORT}/limit.html")
+        wait_state(page, "offer", 20)
+        try_now(ctx, sw)
+        s = wait_state(page, "limited:", 90)
+        tries = page.evaluate("() => document.body.dataset.tries")
+        check("rate limit: stops at the refusal", s == "limited:SAVE10" and tries == "4", f"state={s} tries={tries}")
+        try_now(ctx, sw)
+        time.sleep(3)
+        check("rate limit: waits before retrying", page.evaluate("() => document.body.dataset.tries") == "4")
 
         page.goto(f"http://woo.test:{PORT}/woo.html")
         wait_state(page, "offer", 20)

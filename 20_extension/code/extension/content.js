@@ -7,6 +7,8 @@
   const store = globalThis.OC_DOMAINS.storeKey(location.hostname);
   const RUN_KEY = "__open_coupons_run";
   const MAX_CODES = 60;
+  const BATCH = 10, PAUSE_MS = 1500, COOLDOWN_MS = 10 * 60 * 1000, TRIED_MS = 24 * 3600 * 1000;
+  const RATE_RX = /too many (\w+ )?(attempts|requests|tries|codes)|rate.?limit(ed| exceeded)|slow down|try(ing)? (this )?again (later|in \d+|in a (few )?(minute|moment|while))|temporarily (blocked|locked)|(maximum|max) (number of )?(attempts|tries)/i;
   const SETTLE_QUIET_MS = 700, SETTLE_MAX_MS = 7000, SETTLE_MIN_MS = 400;
   const CHECKOUT_URL_RX = /cart|checkout|basket|\bbag\b|order|payment|billing|purchase|subscribe|plans?\b|pricing/i;
   const ERROR_RX = /invalid|not valid|isn.t valid|expired|not applicable|doesn.t exist|does not exist|cannot be applied|can.t be applied|not eligible|unable to apply|minimum|not recognized|ungültig|no válido|non valide/i;
@@ -90,6 +92,25 @@
     return loc.input ? loc : null;
   }
 
+  let refusedRequests = 0;
+  try {
+    new PerformanceObserver((list) => { refusedRequests += list.getEntries().filter((e) => e.responseStatus === 429).length; })
+      .observe({ type: "resource" });
+  } catch (_) {  }
+
+  const rateText = () => RATE_RX.test(document.body.innerText || "");
+  const stored = async (key) => (await api.storage.local.get([key]))[key];
+
+  async function batchCodes(original) {
+    const all = [...new Set(known.map((k) => k.c).filter(Boolean))].slice(0, MAX_CODES);
+    const seen = await stored("tried:" + store);
+    let tried = seen && Date.now() - seen.t < TRIED_MS ? seen.codes : [];
+    let left = all.filter((c) => c !== original && !tried.includes(c));
+    if (!left.length) { tried = []; left = all.filter((c) => c !== original); }
+    const size = Math.min((await stored("limit:" + store)) || BATCH, BATCH);
+    return { codes: [original, ...left.slice(0, size)].filter(Boolean), tried, rest: Math.max(0, left.length - size) };
+  }
+
   function findApplied(last) {
     const codes = [last, ...known.map((k) => k.c)].filter(Boolean);
     for (const el of document.querySelectorAll("button, a, [role='button'], input[type='button']")) {
@@ -157,9 +178,22 @@
     while (run.next < run.codes.length && !run.stopped) {
       const code = run.codes[run.next];
       run.next += 1; run.updated = Date.now(); run.pending = code; saveRun(run);
+      const refused = refusedRequests;
       const res = await tryCode(code, run.results.at(-1)?.code);
-      run.pending = null; run.results.push(res); run.updated = Date.now(); saveRun(run);
+      run.pending = null;
+      if ((!run.rateSeen && rateText()) || refusedRequests > refused) { run.limited = true; break; }
+      run.results.push(res); run.updated = Date.now(); saveRun(run);
       showProgress(run);
+      await sleep(PAUSE_MS);
+    }
+    const tested = run.results.map((r) => r.code);
+    await api.storage.local.set({ ["tried:" + store]: { t: Date.now(), codes: [...new Set([...(run.tried || []), ...tested])] } });
+    if (run.limited) {
+      await api.storage.local.set({ ["limit:" + store]: Math.max(3, tested.length - 2), ["block:" + store]: Date.now() });
+      sessionStorage.removeItem(RUN_KEY);
+      running = false;
+      showLimited(run, pickBest(run));
+      return;
     }
     const best = pickBest(run);
     if (best) {
@@ -179,6 +213,13 @@
   }
 
   async function startRun(force) {
+    const blocked = await stored("block:" + store);
+    if (!force && blocked && Date.now() - blocked < COOLDOWN_MS) {
+      const mins = Math.ceil((COOLDOWN_MS - (Date.now() - blocked)) / 60000);
+      render(`<div class="t">This store limited code attempts</div><div>Waiting about ${mins} more minutes is safest.</div>`,
+        [["Close", close, true], ["Try anyway", () => startRun(true)]], "message");
+      return;
+    }
     const applied = findApplied(null);
     if (applied && !applied.code && !force) {
       render(`<div class="t">A coupon is already applied</div><div>Its code could not be read, so it cannot be put back afterwards. Note it first if you want to keep it.</div>`,
@@ -189,8 +230,8 @@
     const loc = await locateWithReveal();
     if (!loc) { showMessage("No coupon field found on this page. Open the cart or checkout page and try again."); return; }
     const original = applied?.code || null;
-    const codes = [...new Set([original, ...known.map((k) => k.c)].filter(Boolean))].slice(0, MAX_CODES);
-    const run = { store, codes, original, next: 0, results: [], base: readTotal(loc),
+    const { codes, tried, rest } = await batchCodes(original);
+    const run = { store, codes, tried, rest, rateSeen: rateText(), original, next: 0, results: [], base: readTotal(loc),
       started: Date.now(), updated: Date.now(), pending: null, stopped: false };
     await runTrials(run);
   }
@@ -280,8 +321,8 @@
   const money = (v) => (v == null ? "unknown" : v.toFixed(2));
 
   function showOffer() {
-    const n = Math.min(known.length, MAX_CODES);
-    render(`<div class="t">Open Coupons</div><div>${n} known code${n === 1 ? "" : "s"} for ${esc(store)}. Try them and keep the one giving the lowest total?</div>`,
+    const n = Math.min(known.length, MAX_CODES), first = Math.min(n, BATCH);
+    render(`<div class="t">Open Coupons</div><div>${n} known code${n === 1 ? "" : "s"} for ${esc(store)}. Try the top ${first} and keep the one giving the lowest total?</div>`,
       [["Try codes", () => startRun(), true], ["Not now", () => { sessionStorage.setItem("__open_coupons_dismissed", "1"); close(); }]], "offer");
   }
   function showProgress(run) {
@@ -289,12 +330,17 @@
       <div class="m">Total before codes: ${money(run.base)}. Lowest so far: ${money(pickBest(run)?.total ?? null)}.</div>`,
       [["Stop", () => { run.stopped = true; saveRun(run); }]], "progress");
   }
+  function showLimited(run, best) {
+    render(`<div class="t">The store is limiting code attempts</div><div>Stopped after ${run.results.length} codes.${best ? ` Best so far: <code>${esc(best.code)}</code>. If it is not applied, enter it after a few minutes.` : ""}</div>
+      <div class="m">Next time fewer codes are tried here, starting with untried ones.</div>`, [["Close", close, true]], "limited:" + (best?.code || "none"));
+  }
   function showDone(run, best) {
+    const more = run.rest ? [[`Try ${Math.min(run.rest, BATCH)} more`, () => startRun()]] : [];
     if (best) {
       const saved = run.base != null && best.total != null ? ` Total ${money(run.base)} to ${money(best.total)}.` : "";
-      render(`<div class="t">Applied <code>${esc(best.code)}</code></div><div>${saved} Tried ${run.results.length} codes.</div>`, [["Close", close, true]], "done:" + best.code);
+      render(`<div class="t">Applied <code>${esc(best.code)}</code></div><div>${saved} Tried ${run.results.length} codes.</div>`, [["Close", close, true], ...more], "done:" + best.code);
     } else {
-      render(`<div class="t">No code lowered the total</div><div class="m">Tried ${run.results.length} codes on ${esc(store)}.</div>`, [["Close", close, true]], "done:none");
+      render(`<div class="t">No code lowered the total</div><div class="m">Tried ${run.results.length} codes on ${esc(store)}.</div>`, [["Close", close, true], ...more], "done:none");
     }
   }
   function showMessage(text) { render(`<div>${esc(text)}</div>`, [["Close", close]], "message"); }
@@ -342,14 +388,24 @@
     const prefs = (await send({ action: "prefs" })) || {};
     if (prefs.autoOffer === false) return;
     const autorun = /\.test$/.test(location.hostname) && location.hash === "#oc-autorun";
-    for (const wait of [0, 2000, 5000]) {
-      await sleep(wait);
+    const offerIfReady = () => {
+      if (running || ui) return !!ui;
       const loc = P.locate(store, storeSel);
-      if (loc.input || findApplied(null) || (loc.reveal && (CHECKOUT_URL_RX.test(location.pathname) || P.findTotalGeneric()))) {
-        if (autorun) { history.replaceState(null, "", location.pathname + location.search); startRun(); } else showOffer();
-        return;
-      }
-    }
+      const checkout = CHECKOUT_URL_RX.test(location.pathname);
+      if (!(loc.input || findApplied(null) || (loc.reveal && (checkout || P.findTotalGeneric())))) return false;
+      if (autorun) { history.replaceState(null, "", location.pathname + location.search); startRun(); } else showOffer();
+      return true;
+    };
+    if (offerIfReady()) return;
+    let timer = null;
+    const watcher = new MutationObserver(() => {
+      if (timer) return;
+      timer = setTimeout(() => {
+        timer = null;
+        if (sessionStorage.getItem("__open_coupons_dismissed") || offerIfReady()) watcher.disconnect();
+      }, 1000);
+    });
+    watcher.observe(document.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ["class", "style", "hidden", "open"] });
   }
 
   api.runtime.onMessage.addListener((msg) => {
