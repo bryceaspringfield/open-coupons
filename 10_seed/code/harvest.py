@@ -49,7 +49,7 @@ def egress_proxy(name):
         for line in open(f):
             p = line.rstrip("\n").split("\t")
             if p and p[0] == name:
-                return p[1]
+                return p[1], p[2] if len(p) > 2 and p[2] else name
     raise SystemExit(f"egress {name} not listed")
 
 
@@ -152,8 +152,7 @@ def main():
     global CLIENT, PROXY, EGRESS, GAP, BROWSING
     BROWSING = a.source in BROWSER
     CLIENT = IMPERSONATE.get(a.source)
-    PROXY = egress_proxy(a.egress) if a.egress else None
-    EGRESS = a.egress
+    PROXY, EGRESS = egress_proxy(a.egress) if a.egress else (None, None)
     shard, nshard = map(int, a.shard.split("/"))
     if a.probe:
         import glob
